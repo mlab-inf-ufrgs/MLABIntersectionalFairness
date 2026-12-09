@@ -54,3 +54,8 @@ data/old/raw/
 
 # Saídas dos experimentos (shards e logs do PCAD); só os resultados processados vão para o painel
 runs/
+
+# Resultados brutos exportados em CSV (scripts/export_raw_csv.py): as tabelas pequenas vão para o
+# repositório; as predições por instância (centenas de MB) ficam fora e vão para o depósito com DOI.
+!results_raw/**/*.csv
+results_raw/**/*.csv.gz

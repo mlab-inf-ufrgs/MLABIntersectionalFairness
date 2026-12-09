@@ -100,7 +100,7 @@ from utils.bias_metrics import calculate_model_fairness_metrics
 from utils.fair_networks import FairMLPClassifier, AdversarialFairMLPClassifier
 from utils.experiment_io import (
     build_agg_row, make_safe_key, make_out_prefix,
-    shard_stem, shard_done, write_shard,
+    shard_stem, shard_done, write_shard, provenance, predictions_frame,
 )
 
 # ---------------------------------------------------------------------------
@@ -354,7 +354,13 @@ def prepare_dataset(dataset_key, attr_combination):
     outer_cv = StratifiedKFold(n_splits=OUTER_K, shuffle=True, random_state=CV_SEED)
     splits = list(outer_cv.split(X, y))
 
+    # Impressão digital dos dados efetivamente modelados (X, y e grupos, na ordem): confirma, ao
+    # reproduzir, que a base processada e a amostra são as mesmas.
+    fingerprint = format(int(pd.util.hash_pandas_object(
+        pd.concat([X, y.rename("__y__")], axis=1), index=True).sum()) & (2**64 - 1), "016x")
+
     return {
+        "data_fingerprint": fingerprint,
         "dataset_key": dataset_key,
         "attr_combination": attr_combination,
         "attrs_str": " & ".join(attr_combination),
@@ -434,9 +440,10 @@ def run_standard_fold(prep, model_name, opt_metric, fold_idx, run_ts,
                       dry_run=False, n_jobs=1, seed=DEFAULT_SEED):
     """
     Tunes (inner CV) and evaluates ONE model/opt_metric on ONE outer fold.
-    Returns (metrics_dict, subgroup_df, audit_df). On failure, metrics are NaN with
-    best_params == "FAILED" and subgroup_df/audit_df are None. audit_df is None when the
-    dataset has no audit intersections.
+    Returns (metrics_dict, subgroup_df, audit_df, preds_df). On failure, metrics are NaN with
+    best_params == "FAILED" and the other three are None. audit_df is None when the
+    dataset has no audit intersections. preds_df: one row per test instance (row = index of
+    the loaded dataset, y_true, y_pred, score_fav).
     """
     model_cfg = MODELS[model_name]
     X, y = prep["X"], prep["y"]
@@ -515,7 +522,7 @@ def run_standard_fold(prep, model_name, opt_metric, fold_idx, run_ts,
             "fold": fold_idx,
             "accuracy": np.nan, "recall": np.nan, "precision": np.nan,
             "roc_auc": np.nan, "pr_auc": np.nan, "best_params": "FAILED",
-        }, None, None
+        }, None, None, None
 
     y_test_reset = y_test.reset_index(drop=True)
 
@@ -527,6 +534,7 @@ def run_standard_fold(prep, model_name, opt_metric, fold_idx, run_ts,
 
     metrics = {"fold": fold_idx}
     metrics.update(_global_metrics(y_test_reset, y_pred, y_proba, classes, favorable_encoded))
+    preds_df = predictions_frame(X_test.index, y_test_reset, y_pred, y_proba, classes, favorable_encoded)
     metrics["best_params"] = str(search.best_params_)
 
     # --- Intersectional fairness metrics ---
@@ -546,7 +554,7 @@ def run_standard_fold(prep, model_name, opt_metric, fold_idx, run_ts,
     gc.collect()
 
     print(".", end="", flush=True)
-    return metrics, sg_df, audit_df
+    return metrics, sg_df, audit_df, preds_df
 
 
 # ---------------------------------------------------------------------------
@@ -556,7 +564,7 @@ def run_standard_fold(prep, model_name, opt_metric, fold_idx, run_ts,
 def run_lambda_fold(prep, lam, fold_idx, run_ts, dry_run=False, seed=DEFAULT_SEED):
     """
     Trains and evaluates FairMLPClassifier with penalty `lam` on ONE fold.
-    Returns (metrics_dict, subgroup_df, audit_df), or (None, None, None) on failure.
+    Returns (metrics_dict, subgroup_df, audit_df, preds_df), or (None, None, None, None) on failure.
     """
     X, y = prep["X"], prep["y"]
     feature_cols = prep["feature_cols"]
@@ -601,10 +609,12 @@ def run_lambda_fold(prep, lam, fold_idx, run_ts, dry_run=False, seed=DEFAULT_SEE
         print(f" [Fold {fold_idx} Failed: {str(e)[:50]}]", end="", flush=True)
         del preprocessor, pipe
         gc.collect()
-        return None, None, None
+        return None, None, None, None
 
     y_test_reset = y_test.reset_index(drop=True)
     metrics = _global_metrics(y_test_reset, y_pred, y_proba, list(clf.classes_), favorable_encoded)
+    preds_df = predictions_frame(X_test.index, y_test_reset, y_pred, y_proba, list(clf.classes_),
+                                 favorable_encoded)
 
     # Intersectional fairness metrics
     sg_df, agg = calculate_model_fairness_metrics(
@@ -631,7 +641,7 @@ def run_lambda_fold(prep, lam, fold_idx, run_ts, dry_run=False, seed=DEFAULT_SEE
     gc.collect()
 
     print(".", end="", flush=True)
-    return metrics, sg_df, audit_df
+    return metrics, sg_df, audit_df, preds_df
 
 
 # ---------------------------------------------------------------------------
@@ -669,7 +679,7 @@ def run_dataset_experiment(dataset_key, attr_combination, dry_run=False, n_jobs=
                     break  # Only 1 outer fold in dry-run mode
 
                 # Modo sequencial (qualificação): a auditoria não é gravada.
-                metrics, sg_df, _ = run_standard_fold(
+                metrics, sg_df, _, _ = run_standard_fold(
                     prep, model_name, opt_metric, fold_idx, run_ts,
                     dry_run=dry_run, n_jobs=n_jobs, seed=seed,
                 )
@@ -722,7 +732,7 @@ def run_lambda_sweep(dataset_key, attr_combination, dry_run=False, seed=DEFAULT_
             if dry_run and fold_idx >= 1:
                 break
 
-            metrics, sg_df, _ = run_lambda_fold(prep, lam, fold_idx, run_ts, dry_run=dry_run, seed=seed)
+            metrics, sg_df, _, _ = run_lambda_fold(prep, lam, fold_idx, run_ts, dry_run=dry_run, seed=seed)
             if metrics is None:
                 continue
             fold_metrics.append(metrics)
@@ -817,6 +827,7 @@ def run_units(units, args):
     if not pending:
         return
 
+    prov = provenance()   # commit, versões e ambiente: iguais para todas as unidades deste processo
     prep_cache = {}
     for unit in pending:
         key = unit["out_prefix"]
@@ -834,13 +845,13 @@ def run_units(units, args):
               end="", flush=True)
 
         if unit["kind"] == "standard":
-            metrics, sg_df, audit_df = run_standard_fold(
+            metrics, sg_df, audit_df, preds_df = run_standard_fold(
                 prep, unit["model"], unit["config"], unit["fold"], run_ts,
                 dry_run=args.dry_run, n_jobs=args.n_jobs, seed=unit["seed"],
             )
             failed = metrics["best_params"] == "FAILED"
         else:
-            metrics, sg_df, audit_df = run_lambda_fold(
+            metrics, sg_df, audit_df, preds_df = run_lambda_fold(
                 prep, unit["lam"], unit["fold"], run_ts, dry_run=args.dry_run, seed=unit["seed"],
             )
             failed = metrics is None
@@ -869,6 +880,10 @@ def run_units(units, args):
             "failed": bool(failed),
             "run_timestamp": run_ts,
             "dry_run": bool(args.dry_run),
+            "n_jobs": args.n_jobs,
+            "sample_rows": SAMPLE_ROWS,
+            "data_fingerprint": prep.get("data_fingerprint"),
+            **prov,
         }
         if sg_df is not None:
             sg_df = sg_df.copy()
@@ -877,7 +892,8 @@ def run_units(units, args):
             sg_df["kind"] = unit["kind"]
         if audit_df is not None:
             audit_df = audit_df.assign(seed=unit["seed"], out_prefix=unit["out_prefix"], kind=unit["kind"])
-        write_shard(args.shard_dir, _stem(unit), metrics_row, sg_df, audit_df=audit_df)
+        write_shard(args.shard_dir, _stem(unit), metrics_row, sg_df, audit_df=audit_df,
+                    preds_df=None if args.no_save_preds else preds_df)
 
     print(f"\n[DONE] Shards saved to {args.shard_dir}")
     print("       Merge them with: python scripts/collect_results.py "
@@ -1052,6 +1068,8 @@ def main():
                         help="Sharded mode: outer folds to run (0-based).")
     parser.add_argument("--seeds", nargs="+", type=int, default=[DEFAULT_SEED],
                         help="Model seed(s). CV partitions stay fixed. More than one seed requires --shard-dir.")
+    parser.add_argument("--no-save-preds", action="store_true",
+                        help="Modo shard: não grava <stem>.preds.parquet (predições por instância).")
     parser.add_argument("--print-units", action="store_true",
                         help="Print one argument line per selected unit and exit (no training).")
     parser.add_argument("--registry", choices=["dashboard", "thesis"], default="dashboard",

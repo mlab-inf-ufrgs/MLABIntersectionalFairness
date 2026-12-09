@@ -1,6 +1,6 @@
 # Kit de atualização da revisão de literatura (Cap. 3)
 
-Versão 1 — 05/12/2026. Documento de trabalho da autora; revisar com a orientadora antes de executar.
+Versão 2 — 05/12/2026 (janela jan–mar/2027; corpus até 31/12/2026). Documento de trabalho da autora; revisar com a orientadora antes de executar.
 
 **Legenda de origem.** [Doc] = vem da proposta qualificada, da arguição ou de `docs/notion/apontamentos_banca_tese.md`. [Sug] = sugestão de apoio (Claude), sujeita à validação da autora.
 **Legenda de referências.** [bib] = já está no `.bib` da proposta. [verificar] = não está no `.bib`; confirmar existência, ano e venue no Scopus/Google Scholar **antes** de citar.
@@ -53,7 +53,7 @@ Proceedings de NeurIPS/ICML/ICLR nem sempre estão indexados no Scopus: a combin
 
 ### C.3 Recorte temporal [Sug]
 
-- Núcleo: **jan/2023 até a data da busca** (sobrepõe a busca Asta 2020–2025 para recuperar o que ela perdeu).
+- Núcleo: **01/01/2023 a 31/12/2026** (sobrepõe a busca Asta 2020–2025 para recuperar o que ela perdeu).
 - Eixos de apoio: sem limite inferior para os artigos-semente canônicos; buscas complementares de 2020 em diante.
 - Após a busca: alertas do Google Scholar até a defesa (C.7).
 
@@ -64,7 +64,7 @@ Sintaxe do Scopus. Rodar primeiro uma **calibração** (S1 do cronograma): se um
 Bloco comum de escopo (B0), aplicado a todos os eixos do núcleo:
 
 ```
-AND PUBYEAR > 2022
+AND PUBYEAR > 2022 AND PUBYEAR < 2027
 AND ( LIMIT-TO ( LANGUAGE , "English" ) OR LIMIT-TO ( LANGUAGE , "Portuguese" ) OR LIMIT-TO ( LANGUAGE , "Spanish" ) )
 AND ( LIMIT-TO ( DOCTYPE , "ar" ) OR LIMIT-TO ( DOCTYPE , "cp" ) )
 ```
@@ -118,14 +118,14 @@ TITLE-ABS-KEY (
 - SciELO/LILACS (eixo 8): `(aprendizado de máquina OR inteligência artificial) AND (viés OR equidade OR desigualdade) AND (DATASUS OR SINASC OR SIH OR SIM OR SINAN)`.
 
 **Eixos de apoio: buscas dirigidas.** Partir dos artigos-semente da Seção D e fazer uma rodada de snowballing (citações e citantes) no Semantic Scholar ou Connected Papers. Para os eixos 7 e 6, rodar no Scopus uma string curta de reforço:
-- Eixo 7: `TITLE-ABS-KEY ( ( "class imbalance" OR imbalanced OR oversampling OR undersampling OR SMOTE OR reweigh* ) AND fair* AND classif* ) AND PUBYEAR > 2019`
+- Eixo 7: `TITLE-ABS-KEY ( ( "class imbalance" OR imbalanced OR oversampling OR undersampling OR SMOTE OR reweigh* ) AND fair* AND classif* ) AND PUBYEAR > 2019 AND PUBYEAR < 2027`
 - Eixo 6: `TITLE-ABS-KEY ( ( "pareto front" OR "multi-objective" ) AND ( "knee point" OR "decision making" OR "solution selection" OR TOPSIS OR "a posteriori" ) AND fair* )`
 
 ### C.5 Critérios de inclusão e exclusão [Sug, derivado do escopo pedido pela banca]
 
 | Código | Inclusão (núcleo) |
 |---|---|
-| I1 | Publicado entre 2023 e a data da busca, revisado por pares (ou preprint 2025–2026, ou com versão publicada) |
+| I1 | Publicado entre 01/01/2023 e 31/12/2026 (online first conta pela data online), revisado por pares (ou preprint 2025–2026, ou com versão publicada) |
 | I2 | Dados **tabulares** ou método explicitamente aplicável a dados tabulares |
 | I3 | Tarefa de **classificação** (binária, ou multiclasse redutível a binária) |
 | I4 | Propõe ou avalia empiricamente uma métrica ou estratégia de mitigação que considera **mais de um atributo sensível** ou subgrupos interseccionais (eixo 1), mitigação **adversarial** (eixo 2) ou **otimização multiobjetivo** desempenho × justiça (eixo 3) |
@@ -234,18 +234,26 @@ Os campos de protocolo são os que mais rendem para o texto: eles mostram, com c
 
 ## F. Cronograma
 
-Premissa [Sug]: ~6 h por semana dedicadas à revisão, de 08/12/2026 a 30/01/2027, com recesso entre 22/12 e 02/01 (folga para atrasos). Cabe na janela Nov/26–Jan/27 da proposta, deslocada em uma semana.
+Premissa [Sug]: revisão entre **04/01 e 31/03/2027**, com cerca de 3,5–4 h por semana (~44 h no total) e a semana de Carnaval (08–12/02) como folga. O corpus vai até **31/12/2026**. O detalhamento por tarefa está em `notion_cronograma_revisao.csv`, e as issues iniciais em `linear_issues_iniciais.md`. Os IDs são os mesmos nos dois arquivos.
 
 | Semana | Período | Atividade | Saída verificável |
 |---|---|---|---|
-| S1 | 08–12/12 | Calibrar strings no Scopus; configurar Zotero e alertas do Scholar; verificar as referências [verificar] da Seção D | `Log_buscas` preenchido; aba `Sementes` verificada |
-| S2 | 15–19/12 | Rodar as buscas do núcleo (Scopus, ACM, arXiv); deduplicar; triar título e resumo | `Triagem` completa para os eixos 1–3 |
-| — | 22/12–02/01 | Recesso / folga | — |
-| S3 | 05–09/01 | Leitura dirigida e extração dos eixos 1 e 2 | ~20 linhas em `Extracao` |
-| S4 | 12–16/01 | Extração do eixo 3; snowballing; buscas dirigidas dos eixos 4–7 | ~35–45 linhas; lista de baselines fechada |
-| S5 | 19–23/01 | Eixo 8 (PubMed, SciELO/LILACS); redigir 3.3–3.5 | Rascunho de 3.3–3.5 |
-| S6 | 26–30/01 | Redigir 3.1, 3.2, 3.6–3.9; ajustes no Cap. 2; enviar à orientadora | Cap. 3 completo para revisão |
+| S1 | 04–08/01 | Validar o kit com a orientadora; configurar Zotero e alertas; verificar as sementes [verificar] | Aba `Sementes` sem pendências |
+| S2 | 11–15/01 | Calibrar as strings E1–E3 no Scopus; adaptar para ACM e arXiv | `Log_buscas` com as strings finais |
+| S3 | 18–22/01 | Rodar as buscas do núcleo; exportar; deduplicar | Contagens do fluxograma |
+| S4 | 25–29/01 | Triagem por título e resumo dos eixos 1–3 | `Triagem` completa |
+| S5 | 01–05/02 | Reforço dos eixos 6 e 7; extração do eixo 4 | Lista de baselines fechada |
+| — | 08–12/02 | Carnaval / folga | — |
+| S6 | 15–19/02 | Extração dos eixos 2, 3 e 6 | ~20 linhas em `Extracao` |
+| S7 | 22–26/02 | Extração dos eixos 1 e 7 | ~35 linhas |
+| S8 | 01–05/03 | Snowballing; busca de fechamento só para 2026; eixo 5 | Novos registros triados |
+| S9 | 08–12/03 | Eixo 8 (PubMed, SciELO/LILACS); retriagem de 10%; congelar o corpus | Corpus final; fluxograma fechado |
+| S10 | 15–19/03 | Redigir 3.3–3.5 | Rascunho |
+| S11 | 22–26/03 | Redigir 3.1, 3.2, 3.6–3.9 | Rascunho completo |
+| S12 | 29–31/03 | Ajustes no Cap. 2; enviar à orientadora | Cap. 3 enviado |
 
-**Dependência com os experimentos:** a lista de baselines (S4) e as decisões sobre desbalanceamento (eixo 7) e seleção na fronteira (eixo 6) alimentam o protocolo experimental. Se os experimentos no PCAD já estiverem rodando, priorize os eixos 4, 6 e 7 em S3 e deixe o eixo 1 para S4.
+**Busca de fechamento (S8):** as bases indexam com atraso, então uma busca feita em janeiro ainda não traz tudo o que saiu em dez/2026. Em março, as mesmas strings são rodadas de novo com `PUBYEAR = 2026`, e só os registros novos são triados. Registrar as duas datas de busca no texto (3.1).
+
+**Dependência com os experimentos:** a lista de baselines (S4) e as decisões sobre desbalanceamento (eixo 7) e seleção na fronteira (eixo 6) alimentam o protocolo experimental. Como os experimentos no PCAD já estão rodando, o cronograma antecipa os eixos 4, 6 e 7 (S5–S7).
 
 **Se o tempo apertar** (ordem de corte): reduzir o eixo 8 a busca dirigida → fazer snowballing só no eixo 1 → baixar o teto para ~35 artigos. Não cortar: eixos 2 e 3 e a lista de baselines, porque a banca cobrou explicitamente.

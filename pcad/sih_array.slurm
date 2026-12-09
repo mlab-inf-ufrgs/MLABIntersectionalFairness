@@ -24,6 +24,7 @@
 # Acompanhar / juntar:
 #   ls runs/sih2024/shards/*.metrics.parquet | wc -l      # meta: 3825
 #   python scripts/collect_results.py --shard-dir runs/sih2024/shards --out-dir runs/sih2024/results
+#   python scripts/export_raw_csv.py --shard-dir runs/sih2024/shards --out-dir results_raw/sih2024   # CSVs brutos
 #
 # Tempo medido (4 núcleos, maior capítulo): RandomForest 8 min, XGBoost 3,5 min, FairMLP 1 min
 # por unidade; ~270 h de unidade no total. Com 8 jobs rodando x 4 unidades em paralelo: ~9 h.

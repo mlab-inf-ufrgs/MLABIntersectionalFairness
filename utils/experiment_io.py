@@ -13,12 +13,17 @@ Cada unidade grava dois arquivos em --shard-dir:
     <stem>.metrics.parquet     1 linha com as métricas globais do fold
     <stem>.audit.parquet       (só bases com interseções de auditoria) métricas por subgrupo
                                de outras interseções, nas mesmas predições
+    <stem>.preds.parquet       predições por instância do fold de teste (row = índice da base
+                               carregada, y_true, y_pred, score_fav): permitem recalcular qualquer
+                               métrica, limiar ou subgrupo sem retreinar
 O arquivo .metrics é gravado por último e de forma atômica: sua existência
 marca a unidade como concluída, o que torna a execução retomável.
 """
 
 import glob
 import os
+import platform
+import subprocess
 
 import numpy as np
 import pandas as pd
@@ -125,14 +130,56 @@ def shard_done(shard_dir, stem):
     return os.path.exists(shard_paths(shard_dir, stem)[0])
 
 
-def write_shard(shard_dir, stem, metrics_row, subgroup_df, audit_df=None):
-    """Grava subgrupos e auditoria primeiro e as métricas por último (marcador de conclusão)."""
+def predictions_frame(row_index, y_true, y_pred, y_proba, classes, favorable_encoded):
+    """Predições de um fold de teste, compactas: row (índice da base carregada), y_true, y_pred
+    (1 = desfecho favorável) e score_fav (probabilidade prevista do desfecho favorável)."""
+    score = np.full(len(y_pred), np.nan, dtype="float32")
+    if y_proba is not None and favorable_encoded in list(classes):
+        score = np.asarray(y_proba)[:, list(classes).index(favorable_encoded)].astype("float32")
+    return pd.DataFrame({
+        "row": np.asarray(row_index, dtype="int64"),
+        "y_true": np.asarray(y_true, dtype="int8"),
+        "y_pred": np.asarray(y_pred, dtype="int8"),
+        "score_fav": score,
+    })
+
+
+def provenance():
+    """Commit do repositório, versões das bibliotecas e máquina, para registrar em cada shard."""
+    def _git(*args):
+        try:
+            return subprocess.run(["git", *args], capture_output=True, text=True, timeout=10,
+                                  cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
+        except Exception:
+            return ""
+    versions = {}
+    for mod in ("numpy", "pandas", "sklearn", "xgboost", "torch"):
+        try:
+            versions[f"v_{mod}"] = __import__(mod).__version__
+        except Exception:
+            versions[f"v_{mod}"] = None
+    return {
+        "git_commit": _git("rev-parse", "HEAD") or None,
+        "git_dirty": bool(_git("status", "--porcelain", "--untracked-files=no")),
+        "v_python": platform.python_version(),
+        **versions,
+        "hostname": platform.node(),
+        "slurm_job": os.environ.get("SLURM_JOB_ID") and
+                     f"{os.environ.get('SLURM_ARRAY_JOB_ID', os.environ['SLURM_JOB_ID'])}_"
+                     f"{os.environ.get('SLURM_ARRAY_TASK_ID', '')}",
+    }
+
+
+def write_shard(shard_dir, stem, metrics_row, subgroup_df, audit_df=None, preds_df=None):
+    """Grava subgrupos, auditoria e predições primeiro e as métricas por último (marcador de conclusão)."""
     os.makedirs(shard_dir, exist_ok=True)
     metrics_path, sub_path = shard_paths(shard_dir, stem)
     if subgroup_df is not None and not subgroup_df.empty:
         subgroup_df.to_parquet(sub_path, index=False, compression="zstd")
     if audit_df is not None and not audit_df.empty:
         audit_df.to_parquet(os.path.join(shard_dir, f"{stem}.audit.parquet"), index=False, compression="zstd")
+    if preds_df is not None and not preds_df.empty:
+        preds_df.to_parquet(os.path.join(shard_dir, f"{stem}.preds.parquet"), index=False, compression="zstd")
     tmp_path = metrics_path + ".tmp"
     pd.DataFrame([metrics_row]).to_parquet(tmp_path, index=False, compression="zstd")
     os.replace(tmp_path, metrics_path)
