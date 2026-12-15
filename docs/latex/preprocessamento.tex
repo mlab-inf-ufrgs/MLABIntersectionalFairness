@@ -3,7 +3,7 @@
 % Arquivo para \input{} no documento principal. Tradução: preprocessing.tex
 % Pacotes usados: booktabs, url (ou hyperref), babel[brazilian]
 % Manter sincronizado com scripts/build_thesis_datasets.py.
-% Última atualização: 05/12/2026 (interseção raça/cor x sexo e auditoria por faixa etária)
+% Última atualização: 15/12/2026 (COMPAS e SINASC; protocolo uniforme de atributos protegidos)
 % =============================================================================
 
 \section{Pré-processamento}
@@ -27,6 +27,15 @@ referência com pelo menos 30 casos e taxas indefinidas tratadas como
 ausentes), sem que essa interseção influencie o treino ou a penalização. A
 auditoria permite verificar se uma diferença entre grupos de raça/cor persiste
 dentro de cada faixa etária ou se decorre da composição etária dos grupos.
+
+O mesmo desenho vale para as demais bases com três atributos protegidos
+(Adult, ACS e COMPAS): os dois primeiros formam a interseção usada no treino,
+na penalização e nas métricas, e a interseção com a faixa etária é auditada nas
+mesmas predições. A idade entra como variável de entrada na forma mais fina
+disponível: em anos quando existe (SIH, SRAG e COMPAS, com a faixa etária fora
+das entradas); caso contrário, a própria faixa (Adult e ACS). No SINASC, a
+faixa etária da mãe integra o par protegido (raça/cor $\times$ faixa etária),
+como na qualificação.
 
 % -----------------------------------------------------------------------------
 \subsection{Sistema de Informações Hospitalares (SIH/SUS)}
@@ -396,3 +405,83 @@ de 5,5~MB. Acompanham cada ano o relatório de exclusões
 raça/cor. A base pode ser regenerada com
 \texttt{python scripts/download\_opendatasus.py --only srag} seguido de
 \texttt{python scripts/build\_thesis\_datasets.py --only srag}.
+
+% -----------------------------------------------------------------------------
+\subsection{COMPAS}
+\label{subsec:pre-compas}
+
+\paragraph{Fonte e filtros.}
+Foi usado o arquivo \texttt{compas-scores-two-years.csv} da ProPublica (7.214
+pessoas, 53 colunas). Os filtros de linhas são os da qualificação: raça
+afro-americana, branca ou hispânica (6.787), idade entre 19 e 65 anos (6.688)
+e grau da acusação definido (\emph{felony} ou \emph{misdemeanor}; nenhuma
+exclusão adicional). A base final tem 6.688 pessoas, com reincidência em dois
+anos de 46,0\%. As colunas da qualificação são reproduzidas linha a linha.
+
+\paragraph{Variáveis de entrada.}
+Entram a idade em anos, o número de antecedentes, as três contagens de
+infrações juvenis, o grau da acusação, a descrição da acusação e os dias de
+prisão provisória associados à acusação. A descrição da acusação tem 437
+textos distintos; os 37 com pelo menos 30 registros são mantidos e os demais
+são agrupados em ``Other'' (23,4\% das pessoas). Não entram identificadores,
+os escores do próprio COMPAS (\texttt{decile\_score}, \texttt{score\_text},
+\texttt{v\_*}), que são a saída do sistema auditado, nem variáveis posteriores
+ao desfecho (\texttt{is\_recid}, \texttt{r\_*}, \texttt{vr\_*}). Também não
+entra o intervalo entre a prisão e a triagem
+(\texttt{days\_b\_screening\_arrest}): a ProPublica o usa como filtro de
+qualidade, pois valores acima de 30 dias indicam que a acusação registrada
+provavelmente não é a que motivou a triagem; como variável de entrada, o
+modelo aprenderia esse erro de registro.
+
+\paragraph{Ganho das variáveis recuperadas.}
+Em um teste com XGBoost (parâmetros fixos, validação cruzada estratificada de
+três dobras), a AUROC passou de 0,694 ($\pm$0,005) sem a descrição da acusação
+para 0,701 com ela; na qualificação, com seis variáveis, era 0,69.
+
+% -----------------------------------------------------------------------------
+\subsection{Sistema de Informações sobre Nascidos Vivos (SINASC)}
+\label{subsec:pre-sinasc}
+
+\paragraph{Fonte e exclusões.}
+Foram usados os arquivos nacionais do SINASC do Portal de Dados Abertos do
+SUS (2022 a 2024; os experimentos usam 2022, o ano da qualificação). Em 2022
+há 2.561.922 nascidos vivos. Foram excluídos os registros sem raça/cor da mãe
+(66.506), sem idade válida da mãe (70), sem escolaridade (23.626) ou sem peso
+válido (397); um registro pode ter mais de um motivo, e o total excluído é de
+87.736 (3,4\%). Restam 2.474.186 nascimentos, com baixo peso (menos de
+2.500~g) em 9,4\%. As cinco categorias de raça/cor são mantidas, inclusive
+amarela (11.661) e indígena (26.213), e a idade da mãe é agrupada em menos de
+20, 20 a 34 e mais de 34 anos.
+
+\paragraph{Dois recortes de variáveis de entrada.}
+O recorte \emph{pré-natal} usa 11 variáveis conhecidas no início do
+acompanhamento da gestação (UF, escolaridade, estado civil, tipo de gravidez,
+paridade, histórico obstétrico e mês de início do pré-natal). O recorte do
+\emph{nascimento} acrescenta 11 variáveis conhecidas apenas no parto, entre
+elas o número de consultas de pré-natal e as semanas de gestação. Os dois
+recortes respondem a perguntas diferentes. No pré-natal, a pergunta tem
+utilidade clínica (identificar risco durante o acompanhamento), mas o
+desempenho é limitado (AUROC de 0,63 a 0,64 com XGBoost). No nascimento, o
+desempenho é alto (AUROC indicativa de 0,87), mas vem quase todo da idade
+gestacional, conhecida no mesmo momento que o peso: a tarefa se aproxima de
+uma tautologia, pois a prematuridade é a principal causa de baixo peso. Os dois
+recortes são mantidos nos experimentos; a escolha do recorte principal será
+discutida com a orientadora.
+
+\paragraph{Teste de variáveis adicionais.}
+Para verificar se o desempenho do recorte pré-natal era limitado pela seleção
+de variáveis, foram testadas cinco variáveis adicionais da Declaração de
+Nascido Vivo conhecidas antes do parto: ocupação da mãe (grande grupo da CBO e
+ocupações especiais, como dona de casa), residência em capital, mãe nascida em
+outra UF, escolaridade detalhada (14 níveis) e idade do pai informada. Com
+XGBoost e validação cruzada de três dobras em 300 mil nascimentos de 2022, a
+AUROC passou de 0,634 ($\pm$0,004) para 0,638 ($\pm$0,002) com as cinco
+variáveis, diferença dentro da variação entre dobras. As demais colunas da
+declaração são administrativas (datas, lote, estabelecimento) ou posteriores
+ao parto (Apgar, anomalias). As variáveis adicionais não foram incluídas: não
+melhoram o desempenho e, por serem marcadores socioeconômicos, aumentariam o
+risco de funcionar como substitutas dos atributos protegidos. O limite de
+desempenho é da tarefa, não do pré-processamento.
+
+\paragraph{Base para modelagem.}
+Os experimentos usam os 2.474.186 nascimentos de 2022, sem amostragem.

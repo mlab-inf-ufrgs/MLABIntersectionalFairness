@@ -189,12 +189,22 @@ def _srag_registry():
     }
 
 
+# Protocolo uniforme (etapa 1): toda base com três atributos protegidos usa os dois primeiros como
+# interseção (treino, penalização e métricas) e audita a interseção dos três nas mesmas predições;
+# o terceiro (faixa etária) não entra na interseção. A idade entra como variável de entrada na forma
+# mais fina disponível: em anos quando existe (SIH, SRAG, COMPAS; a faixa fica fora das entradas),
+# senão a própria faixa (Adult, ACS). O SINASC tem só o par raça/cor x faixa etária da mãe.
+COMPAS_FEATURES = [
+    "age", "priors_count", "juv_fel_count", "juv_misd_count", "juv_other_count",
+    "c_charge_degree", "charge_desc", "days_in_jail",
+]
 THESIS_DATASETS = {
     "adult": {
         "loader": _parquet("adult_processed.parquet"),
         "target": "income",
         "favorable_val": 1,
         "protected_attributes": ["sex", "race", "age_group"],
+        "audit_attr_combinations": [["sex", "race", "age_group"]],
         "proxy_attributes": ["education_group", "relationship"],
         "domain": "Renda (EUA, 1994)",
     },
@@ -203,6 +213,7 @@ THESIS_DATASETS = {
         "target": "PINCP",
         "favorable_val": 1,
         "protected_attributes": ["SEX", "RAC1P", "AGEP_Group"],
+        "audit_attr_combinations": [["SEX", "RAC1P", "AGEP_Group"]],
         "proxy_attributes": ["SCHL"],
         "domain": "Renda (EUA, ACS 2018, Califórnia)",
     },
@@ -211,7 +222,9 @@ THESIS_DATASETS = {
         "target": "two_year_recid",
         "favorable_val": 0,
         "protected_attributes": ["sex", "race", "age_group"],
+        "audit_attr_combinations": [["sex", "race", "age_group"]],
         "proxy_attributes": [],
+        "feature_columns": COMPAS_FEATURES,
         "domain": "Justiça criminal (EUA)",
     },
     "sinasc_v2_prenatal": dict(_SINASC_BASE, feature_columns=SINASC_PRENATAL),
@@ -230,6 +243,7 @@ THESIS_DATASETS = {
         "target": "PUBCOV",
         "favorable_val": 1,
         "protected_attributes": ["SEX", "RAC1P", "AGEP_Group"],
+        "audit_attr_combinations": [["SEX", "RAC1P", "AGEP_Group"]],
         "proxy_attributes": [],
         "domain": "Cobertura pública de saúde (EUA, ACS 2018, Califórnia)",
     },

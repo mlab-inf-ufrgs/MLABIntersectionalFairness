@@ -3,7 +3,7 @@
 % File to be \input{} in the main document. Portuguese version: preprocessamento.tex
 % Packages used: booktabs, url (or hyperref)
 % Keep in sync with scripts/build_thesis_datasets.py.
-% Last updated: 2026-12-05 (race/skin colour x sex intersection and age-group audit)
+% Last updated: 2026-12-15 (COMPAS and SINASC; uniform protected-attribute protocol)
 % =============================================================================
 
 \section{Preprocessing}
@@ -27,6 +27,15 @@ least 30 cases and undefined rates treated as missing), without this
 intersection affecting training or the penalty. The audit shows whether a
 difference between race/skin colour groups persists within each age group or
 stems from the groups' age composition.
+
+The same design applies to the other datasets with three protected attributes
+(Adult, ACS and COMPAS): the first two form the intersection used in training,
+in the penalty and in the metrics, and the intersection with age group is
+audited on the same predictions. Age is an input variable in the finest form
+available: in years when present (SIH, SARS and COMPAS, with age group left out
+of the inputs); otherwise, the age group itself (Adult and ACS). In SINASC, the
+mother's age group is part of the protected pair (race/skin colour $\times$ age
+group), as in the qualification.
 
 % -----------------------------------------------------------------------------
 \subsection{Hospital Information System (SIH/SUS)}
@@ -390,3 +399,81 @@ categorical variables stored as categories; the three years take about
 race/skin colour. The dataset can be regenerated with
 \texttt{python scripts/download\_opendatasus.py --only srag} followed by
 \texttt{python scripts/build\_thesis\_datasets.py --only srag}.
+
+% -----------------------------------------------------------------------------
+\subsection{COMPAS}
+\label{subsec:pre-compas-en}
+
+\paragraph{Source and filters.}
+We used ProPublica's \texttt{compas-scores-two-years.csv} file (7,214 people,
+53 columns). Row filters are those of the qualification: African-American,
+Caucasian or Hispanic race (6,787), age between 19 and 65 (6,688) and a
+defined charge degree (felony or misdemeanor; no further exclusion). The final
+dataset has 6,688 people, with a two-year recidivism rate of 46.0\%. The
+qualification columns are reproduced row by row.
+
+\paragraph{Input variables.}
+Inputs are age in years, number of priors, the three juvenile offence counts,
+charge degree, charge description and days of pre-trial detention associated
+with the charge. Charge description has 437 distinct texts; the 37 with at
+least 30 records are kept and the rest are grouped as ``Other'' (23.4\% of
+people). Identifiers are excluded, as are COMPAS's own scores
+(\texttt{decile\_score}, \texttt{score\_text}, \texttt{v\_*}), which are the
+output of the audited system, and variables recorded after the outcome
+(\texttt{is\_recid}, \texttt{r\_*}, \texttt{vr\_*}). The interval between
+arrest and screening (\texttt{days\_b\_screening\_arrest}) is also excluded:
+ProPublica uses it as a quality filter, since values above 30 days indicate
+that the recorded charge is probably not the one that prompted the screening;
+as an input, the model would learn this recording error.
+
+\paragraph{Gain from the recovered variables.}
+In a test with XGBoost (fixed parameters, stratified three-fold
+cross-validation), AUROC rose from 0.694 ($\pm$0.005) without charge
+description to 0.701 with it; in the qualification, with six variables, it was
+0.69.
+
+% -----------------------------------------------------------------------------
+\subsection{Live Birth Information System (SINASC)}
+\label{subsec:pre-sinasc-en}
+
+\paragraph{Source and exclusions.}
+We used the national SINASC files from the SUS Open Data Portal (2022 to
+2024; experiments use 2022, the qualification year). There are 2,561,922 live
+births in 2022. Records without the mother's race/skin colour (66,506),
+without a valid maternal age (70), without schooling (23,626) or without a
+valid birth weight (397) were excluded; a record may have more than one reason,
+and 87,736 (3.4\%) were excluded in total. This leaves 2,474,186 births, with
+low birth weight (under 2,500~g) in 9.4\%. All five race/skin colour
+categories are kept, including Asian (11,661) and Indigenous (26,213), and
+maternal age is grouped as under 20, 20 to 34 and over 34 years.
+
+\paragraph{Two input-variable sets.}
+The \emph{prenatal} set uses 11 variables known at the start of prenatal care
+(state, schooling, marital status, type of pregnancy, parity, obstetric
+history and month prenatal care began). The \emph{birth} set adds 11 variables
+known only at delivery, including the number of prenatal visits and
+gestational age. The two sets answer different questions. The prenatal
+question is clinically useful (identifying risk during care), but performance
+is limited (AUROC of 0.63 to 0.64 with XGBoost). At birth, performance is high
+(indicative AUROC of 0.87), but it comes almost entirely from gestational age,
+known at the same moment as the weight: the task approaches a tautology, since
+prematurity is the main cause of low birth weight. Both sets are kept in the
+experiments; the choice of the main set will be discussed with the advisor.
+
+\paragraph{Test of additional variables.}
+To check whether the prenatal set was limited by variable selection, five
+additional birth-certificate variables known before delivery were tested:
+mother's occupation (major CBO group and special occupations such as
+homemaker), residence in a state capital, mother born in another state,
+detailed schooling (14 levels) and whether the father's age was reported. With
+XGBoost and three-fold cross-validation on 300,000 births from 2022, AUROC
+went from 0.634 ($\pm$0.004) to 0.638 ($\pm$0.002) with all five, within the
+variation between folds. The remaining columns of the certificate are
+administrative (dates, batch, facility) or recorded after delivery (Apgar,
+anomalies). The additional variables were not included: they do not improve
+performance and, being socioeconomic markers, would increase the risk of
+acting as proxies for the protected attributes. The performance ceiling lies
+in the task, not in the preprocessing.
+
+\paragraph{Modelling dataset.}
+Experiments use the 2,474,186 births from 2022, without sampling.

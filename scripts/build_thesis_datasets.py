@@ -58,12 +58,21 @@ except Exception:
 # COMPAS
 # ---------------------------------------------------------------------------
 
+COMPAS_CHARGE_MIN_N = 30
+
+
 def build_compas():
     """
     Mesmos filtros de linhas da qualificação (raça, idade 19-65, grau da acusação),
     com variáveis adicionais do arquivo da ProPublica. Não entram: os escores do
     próprio COMPAS (decile_score, score_text, v_*), nem variáveis posteriores ao
     desfecho (is_recid, r_*, vr_*).
+
+    Descrição da acusação (c_charge_desc, 437 textos distintos): categorias com pelo menos
+    COMPAS_CHARGE_MIN_N registros na base filtrada; as demais viram "Other". Teste de 12/2026
+    (XGBoost, CV de 3 dobras): AUROC 0,694 -> 0,701. Não entra days_b_screening_arrest: a
+    ProPublica o usa como filtro de qualidade (|dias| > 30 indica acusação trocada), e como
+    entrada o modelo aprenderia o erro de registro.
     """
     csv_path = os.path.join(PROJECT_ROOT, "compas-scores-two-years.csv")
     df = pd.read_csv(csv_path)
@@ -83,10 +92,17 @@ def build_compas():
     df["days_in_jail"] = (jail_out - jail_in).dt.total_seconds() / 86400.0
     df.loc[df["days_in_jail"] < 0, "days_in_jail"] = np.nan
 
+    desc = df["c_charge_desc"].fillna("Missing").str.strip()
+    counts = desc.str.lower().value_counts()
+    frequent = counts[counts >= COMPAS_CHARGE_MIN_N].index
+    # Mesma grafia para variações de caixa ("Battery" / "battery"): a mais frequente
+    canon = desc.groupby(desc.str.lower()).agg(lambda s: s.mode().iloc[0])
+    df["charge_desc"] = desc.str.lower().map(canon).where(desc.str.lower().isin(frequent), "Other")
+
     out = df[[
         "two_year_recid", "sex", "race", "age_group",
         "age", "priors_count", "juv_fel_count", "juv_misd_count", "juv_other_count",
-        "c_charge_degree", "days_in_jail",
+        "c_charge_degree", "charge_desc", "days_in_jail",
     ]].reset_index(drop=True)
 
     # Conferência com a base da qualificação
@@ -98,6 +114,8 @@ def build_compas():
     print(f"[COMPAS] v2: {out.shape[0]:,} linhas x {out.shape[1]} colunas")
     print(f"[COMPAS] colunas da qualificação reproduzidas linha a linha: {same}")
     print(f"[COMPAS] days_in_jail ausente: {out['days_in_jail'].isna().sum()} registros")
+    print(f"[COMPAS] charge_desc: {out['charge_desc'].nunique()} categorias "
+          f"({(out['charge_desc'] == 'Other').mean():.1%} em Other)")
 
     path = os.path.join(OUT_DIR, "compas_v2.parquet")
     out.to_parquet(path, index=False, compression="zstd")
