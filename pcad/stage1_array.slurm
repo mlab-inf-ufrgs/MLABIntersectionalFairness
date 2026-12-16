@@ -20,8 +20,11 @@
 #   sbatch --job-name=${RUN} --output=runs/${RUN}/logs/%A_%a.out --error=runs/${RUN}/logs/%A_%a.err \
 #       --export=ALL,RUN=${RUN} --qos=short --time=04:00:00 --array=1-15 pcad/stage1_array.slurm
 #
-# Bases grandes (SINASC inteiro, 2,47 milhões): uma unidade de RandomForest pode passar de 4 h; use
-#   --qos=medium --time=12:00:00 e MEM_PER_UNIT_GB conforme a medição abaixo (MEDIÇÕES).
+# Bases grandes (SINASC inteiro, 2,47 milhões): use --qos=medium --time=12:00:00 --array=1-15.
+# MEDIÇÕES (15/12/2026, máquina local, 4 núcleos, SINASC 2022 inteiro, recorte pré-natal, 1 unidade):
+#   RandomForest 50,4 min, XGBoost 18,0 min, FairMLP 8,1 min; pico de memória 1,5-1,8 GB (4 GB por
+#   unidade dá folga). Por recorte: ~19 h de unidade por semente, ~96 h com 5 sementes; os dois
+#   recortes ~190-230 h. Predições: ~2,8 MB por unidade (~1,3 GB nas 450 unidades).
 #
 # Juntar / exportar / trazer de volta: ver pcad/srag_array.slurm (trocar srag por ${RUN}).
 
