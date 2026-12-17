@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from utils.thesis_results import OPT_LABELS, load_dataset_results
+from utils.thesis_results import OPT_LABELS, base_meta, load_dataset_results
 
 MODEL_COLORS = {"Random Forest": "#2a78d6", "XGBoost": "#eb6834", "FairMLP": "#1baf7a"}
 
@@ -32,21 +32,34 @@ OPT_SHAPES = {
 LAMBDA_SIZES_2D = {0.0: 25, 0.5: 70, 1.0: 140, 2.0: 250, 4.0: 420}
 LAMBDA_SIZES_3D = {0.0: 4, 0.5: 6, 1.0: 8, 2.0: 11, 4.0: 14}
 
-PERF = {
-    "roc_auc_mean": ("AUROC", "AUROC"),
-    "pr_auc_mean": ("AUPRC (alta)", "AUPRC (discharge)"),
-    "accuracy_mean": ("Acurácia", "Accuracy"),
-    "recall_mean": ("Recall (alta)", "Recall (discharge)"),
-    "precision_mean": ("Precisão (alta)", "Precision (discharge)"),
-    "recall_desfav_mean": ("Recall do óbito", "Death recall"),
-    "precision_desfav_mean": ("Precisão do óbito", "Death precision"),
-}
 FAIR = {
     "max_aaod": ("Max AAOD (↓)", "Max AAOD (↓)"),
     "sensitivity_gap": ("Gap de sensibilidade (↓)", "Sensitivity gap (↓)"),
 }
 ATTR_LABELS = {"raca_cor": ("Raça/cor", "Race/colour"), "sexo": ("Sexo", "Sex"),
-               "faixa_etaria": ("Faixa etária", "Age group")}
+               "faixa_etaria": ("Faixa etária", "Age group"),
+               "raca_cor_mae": ("Raça/cor da mãe", "Mother's race/colour"),
+               "idade_mae": ("Faixa etária da mãe", "Mother's age group"),
+               "sex": ("Sexo", "Sex"), "race": ("Raça", "Race"),
+               "SEX": ("Sexo", "Sex"), "RAC1P": ("Raça", "Race")}
+
+
+def _perf_labels(meta):
+    """Rótulos das métricas de desempenho com as classes da base (favorável e desfavorável)."""
+    (fp, fe), (up, ue) = meta["fav"], meta["unfav"]
+    return {
+        "roc_auc_mean": ("AUROC", "AUROC"),
+        "pr_auc_mean": (f"AUPRC ({fp})", f"AUPRC ({fe})"),
+        "accuracy_mean": ("Acurácia", "Accuracy"),
+        "recall_mean": (f"Recall ({fp})", f"Recall ({fe})"),
+        "precision_mean": (f"Precisão ({fp})", f"Precision ({fe})"),
+        "recall_desfav_mean": (f"Recall ({up})", f"Recall ({ue})"),
+        "precision_desfav_mean": (f"Precisão ({up})", f"Precision ({ue})"),
+    }
+
+
+def _attr_lbl(c):
+    return _lbl(ATTR_LABELS, c) if c in ATTR_LABELS else c
 
 
 def _pt():
@@ -79,32 +92,38 @@ def _color_scale(models):
     return alt.Scale(domain=dom, range=[MODEL_COLORS[m] for m in dom])
 
 
-def render_models_section(key, attrs_available, uf_filtered=False):
+def render_models_section(key, attrs_available=None, uf_filtered=False, header=True):
     agg, sub = load_dataset_results(key)
     if agg is None:
         return
+    meta = base_meta(key)
+    PERF = _perf_labels(meta)
     a = _prepare(agg)
+    inter = str(a["attrs"].iloc[0]).split(" & ")       # atributos da interseção treinada
+    if attrs_available is None:
+        attrs_available = inter
     attr_cols = [c for c in attrs_available
                  if f"max_aaod_{c}_mean" in a.columns]
+    sg_pt = " × ".join(ATTR_LABELS[c][0].lower() if c in ATTR_LABELS else c for c in inter)
+    sg_en = " × ".join(ATTR_LABELS[c][1].lower() if c in ATTR_LABELS else c for c in inter)
 
-    st.header(_L("5. Modelos", "5. Models"))
+    if header:
+        st.header(_L("5. Modelos", "5. Models"))
     st.markdown(_L(
         "Etapa 1 da tese: Random Forest e XGBoost (5 métricas de otimização) e FairMLP com "
         "penalização λ fixa, em validação cruzada aninhada (3 × 3) repetida com 5 sementes, "
-        "sobre a amostra de modelagem do capítulo (até 200 mil internações). Equidade medida "
-        "nos subgrupos raça/cor × sexo.",
+        f"sobre {meta['sample'][0]}. Equidade medida nos subgrupos {sg_pt}.",
         "Thesis stage 1: Random Forest and XGBoost (5 optimisation metrics) and FairMLP with a "
-        "fixed penalty λ, in nested cross-validation (3 × 3) repeated with 5 seeds, on the "
-        "chapter's modelling sample (up to 200k admissions). Fairness measured on race/colour × "
-        "sex subgroups."))
+        "fixed penalty λ, in nested cross-validation (3 × 3) repeated with 5 seeds, on "
+        f"{meta['sample'][1]}. Fairness measured on {sg_en} subgroups."))
     if uf_filtered:
         st.caption(_L("Os modelos foram treinados com o Brasil inteiro; o filtro de UF acima não se aplica aqui.",
                       "Models were trained on the whole country; the state filter above does not apply here."))
     st.caption(_L(
-        "Subgrupos sem óbitos numa dobra de teste têm FPR indefinida nessa dobra e ficam fora do "
-        "AAOD dela (em vez de entrar com taxa 0).",
-        "Subgroups with no deaths in a test fold have an undefined FPR there and are left out of "
-        "that fold's AAOD (instead of counting as rate 0)."))
+        f"Subgrupos sem casos da classe desfavorável ({meta['unfav'][0]}) numa dobra de teste têm FPR indefinida "
+        "nessa dobra e ficam fora do AAOD dela (em vez de entrar com taxa 0).",
+        f"Subgroups with no unfavourable-class cases ({meta['unfav'][1]}) in a test fold have an undefined FPR there and "
+        "are left out of that fold's AAOD (instead of counting as rate 0)."))
 
     models = [m for m in MODEL_COLORS if m in a["modelo"].unique()]
     all_lbl = _L("Todos", "All")
@@ -223,8 +242,7 @@ def render_models_section(key, attrs_available, uf_filtered=False):
         fair = c3.selectbox(_L("Métrica de equidade", "Fairness metric"), list(FAIR),
                             format_func=lambda k: _lbl(FAIR, k), key=f"ms_sc_fair_{key}")
         sel_attrs = c4.multiselect(_L("Atributos sensíveis", "Sensitive attributes"), attr_cols,
-                                   default=attr_cols, format_func=lambda c: _lbl(ATTR_LABELS, c)
-                                   if c in ATTR_LABELS else c, key=f"ms_sc_attrs_{key}")
+                                   default=attr_cols, format_func=_attr_lbl, key=f"ms_sc_attrs_{key}")
 
         d = a if sel_m == all_lbl else a[a["modelo"] == sel_m]
         cols_needed = [perf, f"{fair}_mean"] + [f"{fair}_{c}_mean" for c in attr_cols]
@@ -239,7 +257,7 @@ def render_models_section(key, attrs_available, uf_filtered=False):
             st.warning(_L("Selecione ao menos um atributo sensível.", "Select at least one sensitive attribute."))
         elif len(sel_attrs) == 1:
             fx = f"{fair}_{sel_attrs[0]}_mean"
-            xt = f"{_lbl(FAIR, fair)} — {_lbl(ATTR_LABELS, sel_attrs[0])}"
+            xt = f"{_lbl(FAIR, fair)} — {_attr_lbl(sel_attrs[0])}"
             enc = dict(
                 x=alt.X(f"{fx}:Q", title=xt, scale=alt.Scale(zero=True)),
                 y=alt.Y(f"{perf}:Q", title=_lbl(PERF, perf), scale=alt.Scale(zero=False)),
@@ -291,7 +309,7 @@ def render_models_section(key, attrs_available, uf_filtered=False):
             st.altair_chart((region + region_lbl + front_line + arrow + tree + mlp + front_ring)
                             .properties(width=W, height=H), width="content")
         else:
-            _scatter_3d(cfg, perf, fair, sel_attrs[:2], models)
+            _scatter_3d(cfg, perf, fair, sel_attrs[:2], models, PERF)
             if len(sel_attrs) > 2:
                 st.caption(_L("O gráfico usa os dois primeiros atributos; a tabela abaixo traz todos.",
                               "The chart uses the first two attributes; the table below has all of them."))
@@ -307,15 +325,15 @@ def render_models_section(key, attrs_available, uf_filtered=False):
 
         # ------------------------------------------------------------ tabela
         tcols = [(perf, _lbl(PERF, perf)), (f"{fair}_mean", f"{_lbl(FAIR, fair)} — " + _L("interseccional", "intersectional"))]
-        tcols += [(f"{fair}_{c}_mean", f"{_lbl(FAIR, fair)} — {_lbl(ATTR_LABELS, c)}") for c in attr_cols]
+        tcols += [(f"{fair}_{c}_mean", f"{_lbl(FAIR, fair)} — {_attr_lbl(c)}") for c in attr_cols]
         table = pd.DataFrame({_L("Configuração", "Configuration"): cfg["config"]})
         for c, lbl in tcols:
             table[lbl] = [f"{m:.3f} ± {s:.3f}" if pd.notna(m) else "—"
                           for m, s in zip(cfg[f"{c}|mean"], cfg[f"{c}|std"])]
         st.dataframe(table, hide_index=True, width="stretch")
-        st.caption(_L("Média ± desvio padrão entre as 5 sementes. Interseccional = subgrupos raça/cor × sexo; "
+        st.caption(_L(f"Média ± desvio padrão entre as 5 sementes. Interseccional = subgrupos {sg_pt}; "
                       "por atributo = grupos de um atributo só, somando os subgrupos.",
-                      "Mean ± SD across the 5 seeds. Intersectional = race/colour × sex subgroups; per "
+                      f"Mean ± SD across the 5 seeds. Intersectional = {sg_en} subgroups; per "
                       "attribute = groups of a single attribute, pooling the subgroups."))
 
 
@@ -352,12 +370,12 @@ def _pareto(df, minimize, maximize):
     return keep
 
 
-def _scatter_3d(cfg, perf, fair, attrs, models):
+def _scatter_3d(cfg, perf, fair, attrs, models, PERF):
     import plotly.graph_objects as go
 
     fx, fy = f"{fair}_{attrs[0]}_mean", f"{fair}_{attrs[1]}_mean"
-    tx = f"{_lbl(FAIR, fair)} — {_lbl(ATTR_LABELS, attrs[0])}"
-    ty = f"{_lbl(FAIR, fair)} — {_lbl(ATTR_LABELS, attrs[1])}"
+    tx = f"{_lbl(FAIR, fair)} — {_attr_lbl(attrs[0])}"
+    ty = f"{_lbl(FAIR, fair)} — {_attr_lbl(attrs[1])}"
     tz = _lbl(PERF, perf)
     fig = go.Figure()
 
