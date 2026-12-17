@@ -3,7 +3,7 @@
 % File to be \input{} in the main document. Portuguese version: preprocessamento.tex
 % Packages used: booktabs, url (or hyperref)
 % Keep in sync with scripts/build_thesis_datasets.py.
-% Last updated: 2026-12-15 (COMPAS and SINASC; uniform protected-attribute protocol)
+% Last updated: 2026-12-17 (stage 1 AUROC for COMPAS and SINASC)
 % =============================================================================
 
 \section{Preprocessing}
@@ -430,7 +430,8 @@ as an input, the model would learn this recording error.
 In a test with XGBoost (fixed parameters, stratified three-fold
 cross-validation), AUROC rose from 0.694 ($\pm$0.005) without charge
 description to 0.701 with it; in the qualification, with six variables, it was
-0.69.
+0.69. In stage 1 of the experiments, with the full protocol (nested hyperparameter
+search and five seeds), mean AUROC ranged from 0.733 to 0.739, depending on the model.
 
 % -----------------------------------------------------------------------------
 \subsection{Live Birth Information System (SINASC)}
@@ -455,7 +456,7 @@ known only at delivery, including the number of prenatal visits and
 gestational age. The two sets answer different questions. The prenatal
 question is clinically useful (identifying risk during care), but performance
 is limited (AUROC of 0.63 to 0.64 with XGBoost). At birth, performance is high
-(indicative AUROC of 0.87), but it comes almost entirely from gestational age,
+(indicative AUROC of 0.87; 0.863 to 0.878 in stage 1), but it comes almost entirely from gestational age,
 known at the same moment as the weight: the task approaches a tautology, since
 prematurity is the main cause of low birth weight. Both sets are kept in the
 experiments; the choice of the main set will be discussed with the advisor.
@@ -476,4 +477,7 @@ acting as proxies for the protected attributes. The performance ceiling lies
 in the task, not in the preprocessing.
 
 \paragraph{Modelling dataset.}
-Experiments use the 2,474,186 births from 2022, without sampling.
+Experiments use the 2,474,186 births from 2022, without sampling. In stage 1
+(full protocol, five seeds), mean AUROC was 0.641 to 0.645 in the prenatal set
+and 0.863 to 0.878 in the birth set, depending on the model, against 0.53 in
+the qualification.

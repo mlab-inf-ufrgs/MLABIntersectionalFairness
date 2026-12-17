@@ -3,7 +3,7 @@
 % Arquivo para \input{} no documento principal. Tradução: preprocessing.tex
 % Pacotes usados: booktabs, url (ou hyperref), babel[brazilian]
 % Manter sincronizado com scripts/build_thesis_datasets.py.
-% Última atualização: 15/12/2026 (COMPAS e SINASC; protocolo uniforme de atributos protegidos)
+% Última atualização: 17/12/2026 (AUROC da etapa 1 no COMPAS e no SINASC)
 % =============================================================================
 
 \section{Pré-processamento}
@@ -436,7 +436,9 @@ modelo aprenderia esse erro de registro.
 \paragraph{Ganho das variáveis recuperadas.}
 Em um teste com XGBoost (parâmetros fixos, validação cruzada estratificada de
 três dobras), a AUROC passou de 0,694 ($\pm$0,005) sem a descrição da acusação
-para 0,701 com ela; na qualificação, com seis variáveis, era 0,69.
+para 0,701 com ela; na qualificação, com seis variáveis, era 0,69. Na etapa 1
+dos experimentos, com o protocolo completo (busca de hiperparâmetros aninhada
+e cinco sementes), a AUROC média ficou entre 0,733 e 0,739, conforme o modelo.
 
 % -----------------------------------------------------------------------------
 \subsection{Sistema de Informações sobre Nascidos Vivos (SINASC)}
@@ -462,7 +464,7 @@ elas o número de consultas de pré-natal e as semanas de gestação. Os dois
 recortes respondem a perguntas diferentes. No pré-natal, a pergunta tem
 utilidade clínica (identificar risco durante o acompanhamento), mas o
 desempenho é limitado (AUROC de 0,63 a 0,64 com XGBoost). No nascimento, o
-desempenho é alto (AUROC indicativa de 0,87), mas vem quase todo da idade
+desempenho é alto (AUROC indicativa de 0,87; 0,863 a 0,878 na etapa 1), mas vem quase todo da idade
 gestacional, conhecida no mesmo momento que o peso: a tarefa se aproxima de
 uma tautologia, pois a prematuridade é a principal causa de baixo peso. Os dois
 recortes são mantidos nos experimentos; a escolha do recorte principal será
@@ -484,4 +486,7 @@ risco de funcionar como substitutas dos atributos protegidos. O limite de
 desempenho é da tarefa, não do pré-processamento.
 
 \paragraph{Base para modelagem.}
-Os experimentos usam os 2.474.186 nascimentos de 2022, sem amostragem.
+Os experimentos usam os 2.474.186 nascimentos de 2022, sem amostragem. Na
+etapa 1 (protocolo completo, cinco sementes), a AUROC média foi de 0,641 a
+0,645 no recorte pré-natal e de 0,863 a 0,878 no recorte do nascimento,
+conforme o modelo, contra 0,53 na qualificação.
