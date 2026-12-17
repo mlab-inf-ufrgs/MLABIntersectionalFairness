@@ -1,0 +1,5 @@
+379968c00ff1c67f3c745044887a3170e161e33fad51d0a08eada317a32c3928  unidades.csv
+dd326e63634c4458ef5cab74a729ba735fcc123482de2e344d90308b81bb8ac8  subgrupos.csv
+1235b62ce04e3fd6a268567f8eb12137f3a3b07431eba98d89031a5362c5fefa  auditoria.csv
+87ada019c8cc25b9e903876513f9ecd4efc6cd8a395928da0df387af99dc51e7  ../../runs/srag/arquivo/predicoes.csv.gz
+fd2db1293cdcae3556ca0ef815a1c1afc1be300695a6955ceee0ac5dabf95573  LEIAME.txt

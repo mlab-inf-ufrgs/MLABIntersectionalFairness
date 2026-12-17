@@ -1,0 +1,5 @@
+0c6572d16807fcc12bca389605b92ae26427cda83e3f79aacbccaec43c748fca  unidades.csv
+0ec2be1a919ee8bf16649cfd2738dd96f068cb4d0c5ec5b1e6ee4c2461779a9a  subgrupos.csv
+761f7f3b155479da28a0f51e4c176fb1bc64d18cac54a8236bca3ce2f6fa099f  auditoria.csv
+a0111733230f7b9e768fc2235d04e0fdca71f77bc8095e5bb8a3344aa0e829eb  ../../runs/bases_gerais/arquivo/predicoes.csv.gz
+acfde2418be6636e7ea4a9e9195bf67e11aaf1fbc0692e82b1b711aeffe5b07b  LEIAME.txt

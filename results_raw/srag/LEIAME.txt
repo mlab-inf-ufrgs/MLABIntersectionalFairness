@@ -1,0 +1,18 @@
+Resultados brutos exportados por scripts/export_raw_csv.py
+Origem: /home/users/bmdbarros/tese/runs/srag/shards
+Exportado em: 2026-12-15T14:29:58+00:00
+Unidades concluídas: 225
+
+unidade = <dataset>_<atributos>__<modelo>__<configuração>__fold<k>__seed<s>; liga as tabelas.
+Classe 1 = desfecho favorável (SIH: Alta; SRAG: Cura). Métricas por fold de teste, sem agregação.
+Taxas indefinidas (subgrupo sem a classe no fold) aparecem vazias.
+row (predições) = índice da linha na base processada como carregada pelo registro da tese
+(utils/thesis_datasets.py), depois da amostragem com semente fixa quando houver.
+Proveniência (unidades.csv, quando presente): git_commit, git_dirty, versões, hostname,
+slurm_job, data_fingerprint (hash dos dados modelados).
+
+Arquivos:
+  unidades.csv: 225 linhas
+  subgrupos.csv: 2250 linhas
+  auditoria.csv: 6750 linhas
+  predicoes.csv.gz: 51692175 linhas

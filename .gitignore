@@ -59,3 +59,6 @@ runs/
 # repositório; as predições por instância (centenas de MB) ficam fora e vão para o depósito com DOI.
 !results_raw/**/*.csv
 results_raw/**/*.csv.gz
+
+# Pacotes de transferência do PCAD (dezenas de GB): nunca no git.
+*.tar.gz
