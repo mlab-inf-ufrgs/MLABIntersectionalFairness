@@ -75,12 +75,12 @@ def render_thesis_view():
         st.caption(_L(
             "Média ± desvio padrão entre todas as configurações do modelo (métricas de otimização ou "
             "valores de λ) e as 5 sementes. A classe desfavorável é a rara nas bases do SUS (óbito, "
-            "desfecho adverso do nascimento). Com limiar 0,5, os modelos dessas bases predizem a classe "
+            "baixo peso ao nascer). Com limiar 0,5, os modelos dessas bases predizem a classe "
             "favorável para quase todos: o recall da classe desfavorável fica baixo, e um Max AAOD baixo "
             "pode refletir predição quase uniforme, não um modelo mais justo. Leia as duas colunas juntas.",
             "Mean ± SD across all of the model's configurations (optimisation metrics or λ values) and "
-            "the 5 seeds. The unfavourable class is the rare one in the SUS datasets (death, adverse birth "
-            "outcome). With a 0.5 threshold, models on these datasets predict the favourable class for "
+            "the 5 seeds. The unfavourable class is the rare one in the SUS datasets (death, low birth "
+            "weight). With a 0.5 threshold, models on these datasets predict the favourable class for "
             "almost everyone: unfavourable-class recall is low, and a low Max AAOD may reflect "
             "near-uniform prediction rather than a fairer model. Read both columns together."))
 

@@ -51,12 +51,12 @@ THESIS_BASES = {
                 "hospitalised SARI cases from 2023 to 2025 ending in recovery or death, full data (689k)")),
     "sinasc_v2_prenatal": dict(
         run="sinasc2022", name=("SINASC 2022 · recorte pré-natal", "SINASC 2022 · prenatal subset"),
-        fav=("normal", "normal"), unfav=("adverso", "adverse"),
+        fav=("normal", "normal"), unfav=("baixo peso", "low birth weight"),
         sample=("nascidos vivos de 2022, base inteira (2,47 milhões), só com variáveis conhecidas no início do pré-natal",
                 "2022 live births, full data (2.47M), only variables known at the start of prenatal care")),
     "sinasc_v2_nascimento": dict(
         run="sinasc2022", name=("SINASC 2022 · recorte nascimento", "SINASC 2022 · birth subset"),
-        fav=("normal", "normal"), unfav=("adverso", "adverse"),
+        fav=("normal", "normal"), unfav=("baixo peso", "low birth weight"),
         sample=("nascidos vivos de 2022, base inteira (2,47 milhões), com as variáveis do parto (inclui idade gestacional)",
                 "2022 live births, full data (2.47M), with delivery variables (includes gestational age)")),
     "compas_v2": dict(
