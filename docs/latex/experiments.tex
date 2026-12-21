@@ -274,7 +274,10 @@ fairness strategy.
 The three outer folds of stage 1 are kept, so the test set is the same one on
 which the baselines were evaluated. Within each fold's training set, 20\% forms
 a validation set, drawn by sampling stratified by outcome $\times$
-intersectional subgroup with a fixed seed; the remaining 80\% is the fitting
+intersectional subgroup with a fixed seed (records in strata with fewer than
+two cases are stratified by outcome only and, if that residual stratum holds a
+single case, it joins the largest stratum with the same outcome); the remaining
+80\% is the fitting
 set. Each pair $(\lambda_1, \lambda_2)$ evaluated by NSGA-II trains the network
 on the fitting set; fitness and search progress (hypervolume per generation)
 are computed on the validation set. The test set is used once, at the end, to

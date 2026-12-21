@@ -283,7 +283,10 @@ com outra estratégia de equidade.
 As três dobras externas da etapa 1 são mantidas, de modo que o teste é o
 mesmo em que as linhas de base foram avaliadas. Dentro do treino de cada dobra,
 20\% formam um conjunto de validação, separado por amostragem estratificada por
-desfecho $\times$ subgrupo interseccional, com semente fixa; os 80\%
+desfecho $\times$ subgrupo interseccional, com semente fixa (registros de estratos
+com menos de dois casos são estratificados só pelo desfecho e, se esse estrato
+residual tiver um único caso, ele entra no maior estrato do mesmo desfecho);
+os 80\%
 restantes formam o conjunto de ajuste. Cada par $(\lambda_1, \lambda_2)$
 avaliado pelo NSGA-II treina a rede no ajuste; a aptidão e a evolução da busca
 (hipervolume por geração) são calculadas na validação. O teste é usado uma

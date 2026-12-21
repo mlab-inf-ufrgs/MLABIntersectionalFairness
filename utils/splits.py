@@ -24,7 +24,9 @@ def validation_split(train_idx, y, groups, frac=VAL_FRAC, seed=SPLIT_SEED):
     train_idx: posições (iloc) do treino da dobra externa.
     y, groups: desfecho e subgrupo interseccional da base inteira, indexados por posição.
     Estratos (desfecho x subgrupo) com menos de 2 registros no treino não podem ser divididos;
-    esses registros são estratificados só pelo desfecho.
+    esses registros são estratificados só pelo desfecho. Se esse estrato residual ("desfecho|outros")
+    ainda tiver um único registro, ele entra no maior estrato do mesmo desfecho. Quando nenhum
+    estrato residual fica com 1 registro, a divisão é idêntica à da versão anterior.
     """
     train_idx = np.asarray(train_idx)
     y_tr = pd.Series(np.asarray(y)[train_idx]).astype(str)
@@ -32,6 +34,12 @@ def validation_split(train_idx, y, groups, frac=VAL_FRAC, seed=SPLIT_SEED):
     strata = y_tr + "|" + g_tr
     counts = strata.map(strata.value_counts())
     strata = strata.where(counts >= 2, y_tr + "|outros")
+    vc = strata.value_counts()
+    for lone in vc.index[vc < 2]:
+        y_lone = lone.split("|", 1)[0]
+        same_y = vc[[s.split("|", 1)[0] == y_lone and s != lone for s in vc.index]]
+        if len(same_y):
+            strata = strata.replace(lone, same_y.idxmax())
     fit_pos, val_pos = train_test_split(np.arange(len(train_idx)), test_size=frac,
                                         random_state=seed, stratify=strata)
     return train_idx[np.sort(fit_pos)], train_idx[np.sort(val_pos)]
