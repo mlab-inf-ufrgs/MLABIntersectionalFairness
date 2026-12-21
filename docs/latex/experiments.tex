@@ -1,0 +1,246 @@
+% =============================================================================
+% Experimental protocol and stage 1 (baseline models)
+% File for \input{} in the main document. Portuguese version: experimentos.tex
+% Packages used: booktabs, amsmath, url (or hyperref), babel[english]
+% Keep in sync with scripts/run_experiments.py, utils/fair_networks.py,
+% utils/bias_metrics.py, scripts/recompute_fairness.py and utils/thesis_datasets.py.
+% Last updated: 2026-12-17 (stage 1 completed on all datasets)
+% =============================================================================
+
+\section{Experimental protocol and stage 1}
+\label{sec:experiments}
+
+Stage 1 establishes the baseline models that stage 2 (multi-objective
+optimisation of $\lambda$) will be compared against. The same protocol is
+applied to every dataset: SIH 2024 (17 ICD-10 chapters), SARI 2023--2025,
+SINASC 2022 (two input-variable sets), COMPAS, Adult, ACSIncome,
+ACSPublicCoverage and the synthetic Intersectional Bias dataset.
+Preprocessing for each dataset is described in
+Section~\ref{sec:preprocessing}.
+
+% -----------------------------------------------------------------------------
+\subsection{Input variables and protected attributes}
+\label{subsec:exp-attributes}
+
+In each dataset, the two main protected attributes form the intersection used
+in training, in the penalty term of the fairness-constrained network and in
+the fairness metrics: race/colour $\times$ sex in SIH and SARI; mother's
+race/colour $\times$ mother's age group in SINASC; sex $\times$ race in COMPAS,
+Adult and the ACS datasets; race $\times$ sex in the synthetic dataset. In
+datasets with a third protected attribute (age group), the three-way
+intersection is audited on the same predictions
+(Section~\ref{subsec:exp-metrics}).
+
+The intersection attributes are not input variables of any model. In SIH,
+SARI, SINASC and COMPAS, the inputs are an explicit list defined during
+preprocessing; in Adult, the ACS datasets and the synthetic dataset, all
+columns except the outcome and the intersection attributes are used (in Adult
+and ACS, age group is therefore an input). Within each fold, and fitted on the
+training set only, preprocessing one-hot encodes categorical variables and
+standardises numeric ones; missing numeric values, where present, are imputed
+with the median, with one missing-value indicator per variable.
+
+% -----------------------------------------------------------------------------
+\subsection{Models}
+\label{subsec:exp-models}
+
+\paragraph{Random Forest and XGBoost.}
+Hyperparameters are chosen by random search (\texttt{RandomizedSearchCV})
+with stratified three-fold inner cross-validation, within the training set of
+each outer fold. The search is repeated for each of five optimisation metrics:
+accuracy, recall, precision, AUROC and AUPRC. Thirty combinations are sampled;
+when the training set exceeds 200,000 records (SARI and SINASC), ten are
+sampled, and the Random Forest is restricted to a maximum depth of 5, 10 or 15
+and to 50 or 100 trees, to limit memory use. The Random Forest search space
+is: number of trees $\{50, 100, 200\}$, maximum depth $\{5, 10,
+\text{unlimited}\}$, minimum samples per leaf $\{1, 5, 10\}$ and features per
+split $\{\sqrt{p}, \log_2 p\}$. The XGBoost search space is: number of trees
+$\{100, 200, 400\}$, maximum depth $\{3, 5, 7\}$, learning rate $\{0.03, 0.1,
+0.2\}$, row and column subsampling $\{0.7, 1\}$ and minimum child weight
+$\{1, 5\}$. The best combination is refitted on the whole outer training set.
+
+\paragraph{Fairness-constrained network (FairMLP).}
+A multilayer perceptron with two hidden layers (128 and 64 units, ReLU,
+dropout 0.2), trained with Adam (learning rate $10^{-3}$) for 15 epochs, in
+batches of 256 records (1,024 when the training set exceeds 200,000). The loss
+adds a demographic parity penalty weighted by $\lambda$ to the binary
+cross-entropy:
+\begin{equation}
+  \mathcal{L} = \mathrm{BCE} + \lambda \, \frac{1}{|G_b|} \sum_{g \in G_b}
+  \left( \bar{p}_g - \bar{p} \right)^2 ,
+  \label{eq:fairmlp-en}
+\end{equation}
+where $G_b$ is the set of intersectional subgroups present in the batch,
+$\bar{p}_g$ is the mean predicted probability of the favourable outcome in
+subgroup $g$ and $\bar{p}$ is the batch mean. Each record's subgroup is used
+only in the penalty, not as a network input. In stage 1, $\lambda$ takes fixed
+values, $\{0, 0.5, 1, 2, 4\}$, and the other hyperparameters are also fixed
+(no inner search); $\lambda = 0$ is the unconstrained network.
+
+In all models, the predicted class is the favourable one when the estimated
+probability is at least 0.5.
+
+% -----------------------------------------------------------------------------
+\subsection{Validation and seeds}
+\label{subsec:exp-validation}
+
+Performance is estimated by stratified three-fold outer cross-validation. The
+outer and inner partitions are always generated with the same seed, so all
+models and seeds are evaluated on the same test instances. Each configuration
+is repeated with five seeds (42 to 46), which control the model's own
+randomness: initialisation, hyperparameter sampling, network weights and batch
+order. Per dataset there are 15 configurations (Random Forest and XGBoost with
+five optimisation metrics each; FairMLP with five values of $\lambda$), three
+folds and five seeds: 225 execution units, each trained and evaluated
+independently.
+
+% -----------------------------------------------------------------------------
+\subsection{Metrics}
+\label{subsec:exp-metrics}
+
+\paragraph{Performance.}
+In each test fold, AUROC, AUPRC, accuracy, and recall and precision for both
+classes are computed. In the SUS datasets the unfavourable class (death in SIH
+and SARI; low birth weight in SINASC) is the rare one, and its recall is
+reported separately.
+
+\paragraph{Fairness.}
+For each subgroup $g$ of the intersection, in the test fold, the true positive
+rate ($\mathrm{TPR}_g$) and false positive rate ($\mathrm{FPR}_g$) are
+computed, taking the favourable outcome as positive. The reference group is
+the subgroup with the highest favourable prediction rate among those with at
+least 30 people in the fold and both rates defined. The average absolute odds
+difference of each subgroup is
+\begin{equation}
+  \mathrm{AAOD}_g = \tfrac{1}{2} \left( \left| \mathrm{FPR}_g -
+  \mathrm{FPR}_{\mathrm{ref}} \right| + \left| \mathrm{TPR}_g -
+  \mathrm{TPR}_{\mathrm{ref}} \right| \right),
+  \label{eq:aaod-en}
+\end{equation}
+and the fold's Max AAOD is the largest $\mathrm{AAOD}_g$. The sensitivity gap
+is the difference between the largest and smallest $\mathrm{TPR}_g$ among
+subgroups with at least 30 people. When a subgroup has no cases of one of the
+classes in the fold, the corresponding rate is undefined and treated as
+missing: the subgroup is left out of that fold's AAOD, instead of entering
+with a rate of zero, which would produce an artificial disparity. The same
+metrics are computed per single attribute (for example, race/colour only) by
+pooling the subgroup counts.
+
+Fairness metrics are recomputed from the per-subgroup counts stored by each
+unit (\texttt{scripts/recompute\_fairness.py}), without retraining. In
+datasets with a third protected attribute, the three-way intersection (for
+example, race/colour $\times$ sex $\times$ age group, 30 subgroups in SIH and
+SARI) is audited with the same rules and the same predictions; this
+intersection does not affect training or the penalty.
+
+% -----------------------------------------------------------------------------
+\subsection{Execution and reproducibility}
+\label{subsec:exp-execution}
+
+Experiments ran on PCAD (INF/UFRGS), as Slurm job arrays with four cores per
+unit, on the draco, hype and bali nodes: SIH in November 2026 (job 838955) and
+SARI, the general datasets and SINASC in December 2026 (jobs 844221, 845373
+and 845636). All units completed without failures. The environment was Python
+3.13.9, NumPy 2.4.6, pandas 3.0.3, scikit-learn 1.9.0, XGBoost 3.2.0 and
+PyTorch 2.13.0 (CPU).
+
+Besides metrics and per-subgroup counts, each unit stores the per-instance
+test predictions and their provenance: code commit, a flag for uncommitted
+local changes, library versions, host, job identifier and a fingerprint (hash)
+of the modelled data. All units of each dataset ran on the same data (a single
+fingerprint per dataset) and without local changes. In three units of the
+general datasets the commit was not recorded (the \texttt{git} call failed
+under concurrent access); the job was submitted at the same commit as the
+others and the code did not change during the run. The SIH run predates
+per-unit provenance recording.
+
+Raw per-unit results are exported as CSV (\texttt{results\_raw/}, with SHA-256
+checksums verified after transfer) and versioned in the repository.
+Per-instance predictions (about 4~GB compressed) are kept outside the
+repository and will be deposited in a data repository with a DOI.
+
+% Acknowledgement suggested by PCAD (https://pcad.inf.ufrgs.br/#referenciando,
+% section 10.1). Section 10.2 of that page lists machine-specific funding (e.g. hype).
+Some experiments in this work used the PCAD infrastructure,
+\url{http://pcad.inf.ufrgs.br}, at INF/UFRGS.
+
+% -----------------------------------------------------------------------------
+\subsection{Stage 1 results}
+\label{subsec:exp-stage1}
+
+Table~\ref{tab:stage1} summarises the results by dataset and model. The three
+models perform similarly on every dataset, with XGBoost slightly ahead on
+most, and variation across seeds is small (AUROC standard deviation of at most
+0.02 across configurations and seeds, except in SIH, where variation reflects
+differences between chapters, with mean AUROC from 0.733 to 0.949).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Stage 1: mean across configurations and seeds, by dataset and
+  model. Unfav.\ recall: recall of the unfavourable class. For SIH, mean of the
+  17 chapters.}
+  \label{tab:stage1}
+  \begin{tabular}{llccc}
+    \toprule
+    Dataset & Model & AUROC & Unfav.\ recall & Max AAOD \\
+    \midrule
+    SIH 2024           & Random Forest & 0.854 & 0.071 & 0.053 \\
+                       & XGBoost       & 0.874 & 0.100 & 0.079 \\
+                       & FairMLP       & 0.873 & 0.092 & 0.078 \\
+    \addlinespace
+    SARI 2023--2025    & Random Forest & 0.861 & 0.020 & 0.019 \\
+                       & XGBoost       & 0.874 & 0.109 & 0.068 \\
+                       & FairMLP       & 0.873 & 0.101 & 0.064 \\
+    \addlinespace
+    SINASC prenatal    & Random Forest & 0.641 & 0.118 & 0.080 \\
+                       & XGBoost       & 0.645 & 0.147 & 0.100 \\
+                       & FairMLP       & 0.645 & 0.124 & 0.085 \\
+    \addlinespace
+    SINASC birth       & Random Forest & 0.863 & 0.307 & 0.103 \\
+                       & XGBoost       & 0.878 & 0.410 & 0.130 \\
+                       & FairMLP       & 0.878 & 0.355 & 0.159 \\
+    \addlinespace
+    COMPAS             & Random Forest & 0.733 & 0.564 & 0.240 \\
+                       & XGBoost       & 0.739 & 0.594 & 0.254 \\
+                       & FairMLP       & 0.734 & 0.573 & 0.248 \\
+    \addlinespace
+    Adult              & Random Forest & 0.901 & 0.946 & 0.121 \\
+                       & XGBoost       & 0.918 & 0.943 & 0.093 \\
+                       & FairMLP       & 0.902 & 0.939 & 0.075 \\
+    \addlinespace
+    ACSIncome          & Random Forest & 0.891 & 0.850 & 0.284 \\
+                       & XGBoost       & 0.899 & 0.849 & 0.256 \\
+                       & FairMLP       & 0.875 & 0.852 & 0.274 \\
+    \addlinespace
+    ACSPublicCoverage  & Random Forest & 0.738 & 0.896 & 0.194 \\
+                       & XGBoost       & 0.750 & 0.899 & 0.218 \\
+                       & FairMLP       & 0.743 & 0.922 & 0.192 \\
+    \addlinespace
+    Intersectional Bias & Random Forest & 0.999 & 0.979 & 0.034 \\
+                       & XGBoost       & 0.999 & 0.985 & 0.032 \\
+                       & FairMLP       & 0.999 & 0.984 & 0.035 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Near-trivial solutions in the SUS datasets.}
+With a 0.5 threshold, the SIH, SARI and SINASC prenatal models predict the
+favourable outcome for almost everyone: unfavourable-class recall lies between
+0.02 and 0.15 (in SIH, from 0.002 to 0.47 depending on the chapter). In these
+cases a low Max AAOD does not indicate a fairer model but near-uniform
+prediction; the clearest example is the Random Forest on SARI, with death
+recall of 0.020 and Max AAOD of 0.019. Fairness metrics for these datasets
+must therefore be read together with rare-class recall. How to address this
+(threshold tuning on validation data, class weights or a rare-class-sensitive
+performance metric in the optimisation) will be decided before stage 2.
+
+\paragraph{Gain over the qualification.}
+With the recovered variables (Section~\ref{sec:preprocessing}), COMPAS AUROC
+rose from 0.69 to 0.733--0.739, and SINASC AUROC from 0.53 to 0.641--0.645 in
+the prenatal set and 0.863--0.878 in the birth set. The choice of the main
+SINASC set is under discussion with the advisor.
+
+\paragraph{Synthetic dataset.}
+The AUROC of 0.999 on Intersectional Bias indicates that the outcome is almost
+entirely determined by the inputs; the dataset serves to check the fairness
+metric computation, not as a performance case.

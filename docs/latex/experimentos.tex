@@ -1,0 +1,255 @@
+% =============================================================================
+% Protocolo experimental e etapa 1 (modelos de referência)
+% Arquivo para \input{} no documento principal. Tradução: experiments.tex
+% Pacotes usados: booktabs, amsmath, url (ou hyperref), babel[brazilian]
+% Manter sincronizado com scripts/run_experiments.py, utils/fair_networks.py,
+% utils/bias_metrics.py, scripts/recompute_fairness.py e utils/thesis_datasets.py.
+% Última atualização: 17/12/2026 (etapa 1 concluída em todas as bases)
+% =============================================================================
+
+\section{Protocolo experimental e etapa 1}
+\label{sec:experimentos}
+
+A etapa 1 estabelece os modelos de referência que a etapa 2 (otimização
+multiobjetivo de $\lambda$) usará como ponto de comparação. O mesmo protocolo é
+aplicado a todas as bases: SIH 2024 (17 capítulos da CID-10), SRAG
+2023--2025, SINASC 2022 (dois recortes de variáveis de entrada), COMPAS,
+Adult, ACSIncome, ACSPublicCoverage e a base sintética Intersectional Bias. O
+pré-processamento de cada base está descrito na
+Seção~\ref{sec:preprocessamento}.
+
+% -----------------------------------------------------------------------------
+\subsection{Variáveis de entrada e atributos protegidos}
+\label{subsec:exp-atributos}
+
+Em cada base, os dois atributos protegidos principais formam a interseção
+usada no treino, no termo de penalização da rede com restrição de justiça e
+nas métricas de equidade: raça/cor $\times$ sexo no SIH e na SRAG; raça/cor da
+mãe $\times$ faixa etária da mãe no SINASC; sexo $\times$ raça no COMPAS, no
+Adult e nas bases ACS; raça $\times$ sexo na base sintética. Nas bases com um
+terceiro atributo protegido (faixa etária), a interseção dos três é auditada
+nas mesmas predições (Seção~\ref{subsec:exp-metricas}).
+
+Os atributos da interseção não são variáveis de entrada de nenhum modelo. No
+SIH, na SRAG, no SINASC e no COMPAS, as variáveis de entrada são uma lista
+explícita, definida no pré-processamento; no Adult, nas bases ACS e na base
+sintética, entram todas as colunas exceto o desfecho e os atributos da
+interseção (no Adult e nas ACS, a faixa etária é, portanto, variável de
+entrada). Dentro de cada dobra, e ajustado apenas no conjunto de treino, o
+pré-processamento aplica codificação \emph{one-hot} às variáveis categóricas
+e padronização às numéricas; quando há valores numéricos ausentes, eles são
+imputados pela mediana, com um indicador de ausência por variável.
+
+% -----------------------------------------------------------------------------
+\subsection{Modelos}
+\label{subsec:exp-modelos}
+
+\paragraph{Random Forest e XGBoost.}
+Os hiperparâmetros são escolhidos por busca aleatória
+(\texttt{RandomizedSearchCV}) com validação cruzada interna estratificada de
+três dobras, dentro do conjunto de treino de cada dobra externa. A busca é
+repetida para cada uma de cinco métricas de otimização: acurácia, recall,
+precisão, AUROC e AUPRC. São sorteadas 30 combinações; quando o conjunto de
+treino passa de 200 mil registros (SRAG e SINASC), são 10, e a Random Forest
+fica restrita a profundidade máxima de 5, 10 ou 15 e a 50 ou 100 árvores, para
+limitar o uso de memória. O espaço de busca da Random Forest é: número de
+árvores $\{50, 100, 200\}$, profundidade máxima $\{5, 10, \text{sem
+limite}\}$, mínimo de amostras por folha $\{1, 5, 10\}$ e variáveis por
+divisão $\{\sqrt{p}, \log_2 p\}$. O do XGBoost é: número de árvores
+$\{100, 200, 400\}$, profundidade máxima $\{3, 5, 7\}$, taxa de aprendizado
+$\{0{,}03; 0{,}1; 0{,}2\}$, subamostragem de linhas e de colunas
+$\{0{,}7; 1\}$ e peso mínimo por nó-filho $\{1, 5\}$. A melhor combinação é
+reajustada no conjunto de treino inteiro da dobra externa.
+
+\paragraph{Rede com restrição de justiça (FairMLP).}
+Perceptron multicamadas com duas camadas ocultas (128 e 64 neurônios, ReLU,
+\emph{dropout} de 0,2), treinado com Adam (taxa de aprendizado $10^{-3}$) por
+15 épocas, em lotes de 256 registros (1.024 quando o treino passa de 200 mil).
+A função de perda soma a entropia cruzada binária a uma penalização de
+paridade demográfica ponderada por $\lambda$:
+\begin{equation}
+  \mathcal{L} = \mathrm{BCE} + \lambda \, \frac{1}{|G_b|} \sum_{g \in G_b}
+  \left( \bar{p}_g - \bar{p} \right)^2 ,
+  \label{eq:fairmlp}
+\end{equation}
+em que $G_b$ é o conjunto de subgrupos interseccionais presentes no lote,
+$\bar{p}_g$ é a probabilidade média predita para o desfecho favorável no
+subgrupo $g$ e $\bar{p}$ é a média no lote. O subgrupo de cada registro é
+usado apenas na penalização, não como entrada da rede. Na etapa 1, $\lambda$
+assume valores fixos, $\{0; 0{,}5; 1; 2; 4\}$, e os demais hiperparâmetros
+também são fixos (sem busca interna); $\lambda = 0$ corresponde à rede sem
+restrição.
+
+Em todos os modelos, a classe predita é a favorável quando a probabilidade
+estimada é de pelo menos 0,5.
+
+% -----------------------------------------------------------------------------
+\subsection{Validação e sementes}
+\label{subsec:exp-validacao}
+
+O desempenho é estimado por validação cruzada externa estratificada de três
+dobras. As partições externas e internas são geradas sempre com a mesma
+semente, de modo que todos os modelos e sementes são avaliados nas mesmas
+instâncias de teste. Cada configuração é repetida com cinco sementes (42 a
+46), que controlam a aleatoriedade do próprio modelo: inicialização, sorteio
+dos hiperparâmetros, pesos da rede e ordem dos lotes. Por base, são 15
+configurações (Random Forest e XGBoost com cinco métricas de otimização cada;
+FairMLP com cinco valores de $\lambda$), três dobras e cinco sementes: 225
+unidades de execução, cada uma treinada e avaliada de forma independente.
+
+% -----------------------------------------------------------------------------
+\subsection{Métricas}
+\label{subsec:exp-metricas}
+
+\paragraph{Desempenho.}
+Em cada dobra de teste são calculados AUROC, AUPRC, acurácia e recall e
+precisão das duas classes. Nas bases do SUS, a classe desfavorável (óbito no
+SIH e na SRAG; baixo peso no SINASC) é a rara, e seu recall é reportado
+separadamente.
+
+\paragraph{Equidade.}
+Para cada subgrupo $g$ da interseção, na dobra de teste, são calculadas as
+taxas de verdadeiros positivos ($\mathrm{TPR}_g$) e de falsos positivos
+($\mathrm{FPR}_g$), tomando o desfecho favorável como positivo. O grupo de
+referência é o subgrupo com maior taxa de predição favorável entre os que têm
+pelo menos 30 pessoas na dobra e as duas taxas definidas. A diferença média
+absoluta de chances de cada subgrupo é
+\begin{equation}
+  \mathrm{AAOD}_g = \tfrac{1}{2} \left( \left| \mathrm{FPR}_g -
+  \mathrm{FPR}_{\mathrm{ref}} \right| + \left| \mathrm{TPR}_g -
+  \mathrm{TPR}_{\mathrm{ref}} \right| \right),
+  \label{eq:aaod}
+\end{equation}
+e o Max AAOD da dobra é o maior $\mathrm{AAOD}_g$. O \emph{gap} de
+sensibilidade é a diferença entre o maior e o menor $\mathrm{TPR}_g$ entre os
+subgrupos com pelo menos 30 pessoas. Quando um subgrupo não tem casos de uma
+das classes na dobra, a taxa correspondente é indefinida e tratada como
+ausente: o subgrupo fica fora do AAOD daquela dobra, em vez de entrar com taxa
+zero, o que produziria uma disparidade artificial. As mesmas métricas são
+calculadas por atributo isolado (por exemplo, só raça/cor), somando as
+contagens dos subgrupos.
+
+As métricas de equidade são recalculadas a partir das contagens por subgrupo
+gravadas em cada unidade (\texttt{scripts/recompute\_fairness.py}), sem novo
+treino. Nas bases com terceiro atributo protegido, a interseção dos três
+atributos (por exemplo, raça/cor $\times$ sexo $\times$ faixa etária, 30
+subgrupos no SIH e na SRAG) é auditada com as mesmas regras e as mesmas
+predições; essa interseção não influencia o treino nem a penalização.
+
+% -----------------------------------------------------------------------------
+\subsection{Execução e reprodutibilidade}
+\label{subsec:exp-execucao}
+
+Os experimentos foram executados no PCAD (INF/UFRGS), em \emph{arrays} de
+\emph{jobs} Slurm, com quatro núcleos por unidade, nos nós draco, hype e bali:
+SIH em novembro de 2026 (\emph{job} 838955) e SRAG, bases gerais e SINASC em
+dezembro de 2026 (\emph{jobs} 844221, 845373 e 845636). Todas as unidades
+foram concluídas sem falhas. O ambiente foi Python 3.13.9, NumPy 2.4.6,
+pandas 3.0.3, scikit-learn 1.9.0, XGBoost 3.2.0 e PyTorch 2.13.0 (CPU).
+
+Cada unidade grava, além das métricas e das contagens por subgrupo, as
+predições por instância do conjunto de teste e sua procedência: \emph{commit}
+do código, indicação de alterações locais não registradas, versões das
+bibliotecas, máquina, identificador do \emph{job} e uma impressão digital
+(\emph{hash}) dos dados modelados. Todas as unidades de cada base foram
+executadas sobre os mesmos dados (impressão digital única por base) e sem
+alterações locais. Em três unidades das bases gerais o \emph{commit} não foi
+gravado (falha da chamada ao \texttt{git} sob acesso concorrente); o
+\emph{job} foi submetido no mesmo \emph{commit} das demais e o código não
+mudou durante a execução. A execução do SIH antecede o registro de
+procedência por unidade.
+
+Os resultados brutos por unidade são exportados em CSV
+(\texttt{results\_raw/}, com somas SHA-256 verificadas após a transferência)
+e versionados no repositório. As predições por instância (cerca de 4~GB
+comprimidos) ficam fora do repositório e serão depositadas em repositório de
+dados com DOI.
+
+% Agradecimento sugerido pelo PCAD (https://pcad.inf.ufrgs.br/#referenciando,
+% seção 10.1); conferir a redação exata na página antes de usar no texto final.
+% A seção 10.2 da página lista o fomento específico de cada máquina (ex.: hype).
+Alguns experimentos deste trabalho utilizaram os recursos da infraestrutura
+PCAD, \url{http://pcad.inf.ufrgs.br}, no INF/UFRGS.
+
+% -----------------------------------------------------------------------------
+\subsection{Resultados da etapa 1}
+\label{subsec:exp-etapa1}
+
+A Tabela~\ref{tab:etapa1} resume os resultados por base e modelo. Os três
+modelos têm desempenho próximo em todas as bases, com o XGBoost ligeiramente
+à frente na maioria, e a variação entre sementes é pequena (desvio padrão da
+AUROC de no máximo 0,02 entre configurações e sementes, exceto no SIH, em que
+a variação reflete as diferenças entre capítulos, com AUROC média de 0,733 a
+0,949).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Etapa 1: média entre configurações e sementes, por base e modelo.
+  Recall desf.: recall da classe desfavorável. No SIH, média dos 17
+  capítulos.}
+  \label{tab:etapa1}
+  \begin{tabular}{llccc}
+    \toprule
+    Base & Modelo & AUROC & Recall desf. & Max AAOD \\
+    \midrule
+    SIH 2024           & Random Forest & 0,854 & 0,071 & 0,053 \\
+                       & XGBoost       & 0,874 & 0,100 & 0,079 \\
+                       & FairMLP       & 0,873 & 0,092 & 0,078 \\
+    \addlinespace
+    SRAG 2023--2025    & Random Forest & 0,861 & 0,020 & 0,019 \\
+                       & XGBoost       & 0,874 & 0,109 & 0,068 \\
+                       & FairMLP       & 0,873 & 0,101 & 0,064 \\
+    \addlinespace
+    SINASC pré-natal   & Random Forest & 0,641 & 0,118 & 0,080 \\
+                       & XGBoost       & 0,645 & 0,147 & 0,100 \\
+                       & FairMLP       & 0,645 & 0,124 & 0,085 \\
+    \addlinespace
+    SINASC nascimento  & Random Forest & 0,863 & 0,307 & 0,103 \\
+                       & XGBoost       & 0,878 & 0,410 & 0,130 \\
+                       & FairMLP       & 0,878 & 0,355 & 0,159 \\
+    \addlinespace
+    COMPAS             & Random Forest & 0,733 & 0,564 & 0,240 \\
+                       & XGBoost       & 0,739 & 0,594 & 0,254 \\
+                       & FairMLP       & 0,734 & 0,573 & 0,248 \\
+    \addlinespace
+    Adult              & Random Forest & 0,901 & 0,946 & 0,121 \\
+                       & XGBoost       & 0,918 & 0,943 & 0,093 \\
+                       & FairMLP       & 0,902 & 0,939 & 0,075 \\
+    \addlinespace
+    ACSIncome          & Random Forest & 0,891 & 0,850 & 0,284 \\
+                       & XGBoost       & 0,899 & 0,849 & 0,256 \\
+                       & FairMLP       & 0,875 & 0,852 & 0,274 \\
+    \addlinespace
+    ACSPublicCoverage  & Random Forest & 0,738 & 0,896 & 0,194 \\
+                       & XGBoost       & 0,750 & 0,899 & 0,218 \\
+                       & FairMLP       & 0,743 & 0,922 & 0,192 \\
+    \addlinespace
+    Intersectional Bias & Random Forest & 0,999 & 0,979 & 0,034 \\
+                       & XGBoost       & 0,999 & 0,985 & 0,032 \\
+                       & FairMLP       & 0,999 & 0,984 & 0,035 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Soluções quase triviais nas bases do SUS.}
+Com limiar de 0,5, os modelos do SIH, da SRAG e do recorte pré-natal do
+SINASC predizem o desfecho favorável para quase todos: o recall da classe
+desfavorável fica entre 0,02 e 0,15 (no SIH, de 0,002 a 0,47 conforme o
+capítulo). Nesses casos, um Max AAOD baixo não indica um modelo mais justo,
+mas predição quase uniforme; o exemplo mais claro é a Random Forest na SRAG,
+com recall do óbito de 0,020 e Max AAOD de 0,019. Por isso, as métricas de
+equidade dessas bases devem ser lidas junto com o recall da classe rara. O
+tratamento desse problema (ajuste de limiar na validação, pesos de classe ou
+métrica de desempenho sensível à classe rara na otimização) será definido
+antes da etapa 2.
+
+\paragraph{Ganho em relação à qualificação.}
+Com as variáveis recuperadas (Seção~\ref{sec:preprocessamento}), a AUROC do
+COMPAS passou de 0,69 para 0,733--0,739, e a do SINASC de 0,53 para
+0,641--0,645 no recorte pré-natal e 0,863--0,878 no do nascimento. A escolha
+do recorte principal do SINASC está em discussão com a orientadora.
+
+\paragraph{Base sintética.}
+A AUROC de 0,999 na base Intersectional Bias indica que o desfecho é quase
+inteiramente determinado pelas variáveis de entrada; a base serve como
+verificação do cálculo das métricas de equidade, não como caso de desempenho.
