@@ -163,6 +163,12 @@ class FairMLPClassifier(BaseEstimator, ClassifierMixin):
 # 2. Adversarial Fair MLP (Multitask with GRL and Multiple Heads)
 # ---------------------------------------------------------------------------
 class AdversarialFairModel(nn.Module):
+    """Codificador compartilhado, cabeça da tarefa e uma cabeça adversária por atributo sensível.
+
+    Cada cabeça adversária tem a sua camada de reversão de gradiente, com o seu próprio peso
+    (lambda_adv[j]): é o (λ1, λ2) que o NSGA-II otimiza na etapa 2. lambda_adv pode ser um número
+    (mesmo peso para todas as cabeças, comportamento anterior) ou uma lista, um por atributo.
+    """
     def __init__(self, input_dim, sensitive_dims_list, hidden_dims=[128, 64], lambda_adv=1.0):
         super().__init__()
         enc_layers = []
@@ -173,34 +179,50 @@ class AdversarialFairModel(nn.Module):
             enc_layers.append(nn.Dropout(0.2))
             in_d = h
         self.encoder = nn.Sequential(*enc_layers)
-        
+
         self.task_head = nn.Linear(in_d, 1)
-        
-        self.grl = GradientReversalLayer(lambda_=lambda_adv)
+
+        lambdas = _as_lambda_list(lambda_adv, len(sensitive_dims_list))
+        self.grls = nn.ModuleList([GradientReversalLayer(lambda_=lam) for lam in lambdas])
         self.adv_heads = nn.ModuleList([
             nn.Linear(in_d, out_c) for out_c in sensitive_dims_list
         ])
-        
+
     def forward(self, x):
         z = self.encoder(x)
         logits_task = self.task_head(z).squeeze(-1)
-        
-        z_rev = self.grl(z)
-        logits_advs = [head(z_rev) for head in self.adv_heads]
+        logits_advs = [head(grl(z)) for grl, head in zip(self.grls, self.adv_heads)]
         return logits_task, logits_advs
+
+
+def _as_lambda_list(lambda_adv, n):
+    """Um peso por cabeça adversária: número (repetido) ou sequência com n valores."""
+    if np.isscalar(lambda_adv):
+        return [float(lambda_adv)] * n
+    lambdas = [float(v) for v in lambda_adv]
+    if len(lambdas) != n:
+        raise ValueError(f"lambda_adv tem {len(lambdas)} valores para {n} atributos sensíveis")
+    return lambdas
+
 
 class AdversarialFairMLPClassifier(BaseEstimator, ClassifierMixin):
     """
     Multitask Adversarial MLP. Encoder unlearns sensitive attributes using GRL.
     The sensitive attributes are expected to be the LAST columns of X.
+    lambda_adv: one weight for all adversarial heads, or a sequence with one weight per
+    sensitive attribute, in the order of the sensitive columns (e.g. [λ_sexo, λ_raça]).
+    class_weight: None (no weighting) or "balanced" (BCE weight of the positive class =
+    n_negative / n_positive in the training data, so both classes weigh the same in the task loss).
     """
     def __init__(self, hidden_dims=(128, 64), lr=0.001, epochs=20, batch_size=256,
-                 lambda_adv=1.0, num_sensitive_attrs=1, sensitive_dims_list=None, random_state=42):
+                 lambda_adv=1.0, num_sensitive_attrs=1, sensitive_dims_list=None, random_state=42,
+                 class_weight=None):
         self.hidden_dims = hidden_dims
         self.lr = lr
         self.epochs = epochs
         self.batch_size = batch_size
         self.lambda_adv = lambda_adv
+        self.class_weight = class_weight
         self.num_sensitive_attrs = num_sensitive_attrs
         self.sensitive_dims_list = sensitive_dims_list
         self.random_state = random_state
@@ -240,7 +262,14 @@ class AdversarialFairMLPClassifier(BaseEstimator, ClassifierMixin):
         )
         
         optimizer = optim.Adam(self.model_.parameters(), lr=self.lr)
-        bce_loss_fn = nn.BCEWithLogitsLoss()
+        if self.class_weight == "balanced":
+            n_pos = float(np.sum(y == 1)); n_neg = float(len(y) - n_pos)
+            pos_weight = torch.tensor(n_neg / max(n_pos, 1.0), dtype=torch.float32)
+            bce_loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
+        elif self.class_weight is None:
+            bce_loss_fn = nn.BCEWithLogitsLoss()
+        else:
+            raise ValueError(f"class_weight inválido: {self.class_weight!r}")
         ce_loss_fn = nn.CrossEntropyLoss()
         
         self.model_.train()

@@ -34,13 +34,16 @@ st.title(t("models_title"))
 # Fonte dos resultados: qualificação (data/results, intocado) ou experimentos da tese
 # (data/results_thesis). A visão da tese é um módulo separado e encerra a página.
 from utils.thesis_results import sih_available, thesis_bases_available
-if sih_available() or thesis_bases_available():
+from utils.safeguards_view import available as safeguards_available
+if sih_available() or thesis_bases_available() or safeguards_available():
     _pt = st.session_state.lang == "PT"
     _src_qual = "Qualificação (benchmarks)" if _pt else "Qualification (benchmarks)"
     _src_sih = "Tese · SIH 2024 (etapa 1)" if _pt else "Thesis · SIH 2024 (stage 1)"
     _src_oth = ("Tese · SRAG, SINASC e benchmarks (etapa 1)" if _pt
                 else "Thesis · SARI, SINASC and benchmarks (stage 1)")
-    _opts = [_src_qual] + ([_src_sih] if sih_available() else []) + ([_src_oth] if thesis_bases_available() else [])
+    _src_sg = "Tese · etapa 2: salvaguardas" if _pt else "Thesis · stage 2: safeguards"
+    _opts = ([_src_qual] + ([_src_sih] if sih_available() else []) + ([_src_oth] if thesis_bases_available() else [])
+             + ([_src_sg] if safeguards_available() else []))
     _src = st.radio("Resultados" if _pt else "Results", _opts, horizontal=True, key="models_source")
     if _src == _src_sih:
         from utils.sih_models_view import render_sih_view
@@ -49,6 +52,10 @@ if sih_available() or thesis_bases_available():
     if _src == _src_oth:
         from utils.thesis_models_view import render_thesis_view
         render_thesis_view()
+        st.stop()
+    if _src == _src_sg:
+        from utils.safeguards_view import render_safeguards_view
+        render_safeguards_view()
         st.stop()
 
 # ---------------------------------------------------------------------------

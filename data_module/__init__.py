@@ -4,6 +4,7 @@ from .dropout import load_and_preprocess_dropout
 from .intersectional_bias import load_and_preprocess_intersectional_bias
 from .loaders_folktables import load_and_preprocess_folktables_income, load_and_preprocess_folktables_coverage
 from .loaders_datasus import load_and_preprocess_sih, load_and_preprocess_sim, load_and_preprocess_sinasc, load_and_preprocess_sinan, SINASC_YEARS, SIH_YEARS, sih_groups
+from .loaders_datasus import load_and_preprocess_srag, SRAG_YEARS, SRAG_POOLED
 
 import os
 import pandas as pd
@@ -192,6 +193,30 @@ DATASETS = {
         'favorable_label_en': 'Hospital discharge',
         'description_pt': "Sistema de Informações Hospitalares do SUS: internações com data de internação em 2024. Desfecho: alta ou óbito hospitalar; transferências, permanências e encerramentos administrativos ficam de fora. Os grupos de diagnóstico (capítulos da CID-10) têm riscos muito diferentes, por isso cada um é analisado separadamente. Raça/cor é registrada pelo hospital, não autodeclarada.",
         'description_en': "SUS Hospital Information System: admissions with admission date in 2024. Outcome: hospital discharge or death; transfers, continued stays and administrative closures are excluded. Diagnosis groups (ICD-10 chapters) carry very different risks, so each is analysed separately. Race/color is recorded by the hospital, not self-reported."
+    },
+    'SRAG (DATASUS) 🇧🇷': {
+        'loader': lambda uf=['Todos'], year=SRAG_POOLED: load_and_preprocess_srag(uf, year),
+        'supports_uf': True,
+        'years': SRAG_YEARS,
+        'target': 'desfecho',
+        'favorable_val': 'Cura',
+        'protected_attributes': ['raca_cor', 'sexo', 'faixa_etaria'],
+        'proxy_attributes': [],
+        'country_pt': '🇧🇷 Brasil',
+        'country_en': '🇧🇷 Brazil',
+        'icon': '🫁',
+        'domain_pt': 'Saúde Pública — Síndrome Respiratória Aguda Grave',
+        'domain_en': 'Public Health — Severe Acute Respiratory Infection',
+        'link': 'https://opendatasus.saude.gov.br/',
+        'year': '2023–2025',
+        # Notificações brutas do SIVEP-Gripe por ano, antes das exclusões (srag_v2_<ano>_exclusoes.csv).
+        'original_n': {2023: 279453, 2024: 267986, 2025: 336435, SRAG_POOLED: 883874},
+        'target_label_pt': 'Evolução do caso hospitalizado',
+        'target_label_en': 'Outcome of the hospitalised case',
+        'favorable_label_pt': 'Cura',
+        'favorable_label_en': 'Recovery',
+        'description_pt': "Notificações de Síndrome Respiratória Aguda Grave do SIVEP-Gripe (OpenDataSUS), 2023 a 2025: casos hospitalizados com evolução cura ou óbito por SRAG. Óbitos por outras causas, casos sem raça/cor e evoluções pendentes ficam de fora. Os experimentos usam os três anos juntos (689 mil casos).",
+        'description_en': "Severe Acute Respiratory Infection notifications from SIVEP-Gripe (OpenDataSUS), 2023 to 2025: hospitalised cases ending in recovery or death from SARI. Deaths from other causes, cases without race/colour and pending outcomes are excluded. Experiments use the three years pooled (689k cases)."
     },
     'SIM (DATASUS) 🇧🇷': {
         'loader': lambda uf=['Todos']: load_and_preprocess_sim(uf),

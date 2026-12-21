@@ -37,6 +37,32 @@ def load_and_preprocess_sih(ufs=['Todos'], year=2024, group=1):
     st.error("⚠️ Base SIH real não encontrada! Execute os scripts de coleta para baixar os dados.")
     return pd.DataFrame(columns=['sexo', 'raca_cor', 'desfecho', 'uf'])
 
+SRAG_POOLED = '2023–2025'
+# O último item é o padrão do seletor de ano: os três anos juntos, como nos experimentos.
+SRAG_YEARS = [2023, 2024, 2025, SRAG_POOLED]
+_SRAG_DIR = os.path.join(os.path.dirname(__file__), '..', 'data', 'processed', 'thesis', 'srag_v2')
+_SRAG_PANEL_COLS = ['uf', 'sexo', 'raca_cor', 'faixa_etaria', 'desfecho']
+
+
+def load_and_preprocess_srag(ufs=['Todos'], year=SRAG_POOLED):
+    """
+    Carrega as notificações de SRAG hospitalizadas (SIVEP-Gripe, OpenDataSUS), um arquivo por ano
+    em data/processed/thesis/srag_v2/ (scripts/build_thesis_datasets.py). year = um ano ou
+    SRAG_POOLED (2023 a 2025 juntos, a base usada nos experimentos). Lê só as colunas do painel.
+    """
+    years = [2023, 2024, 2025] if year == SRAG_POOLED else [int(year)]
+    paths = [os.path.join(_SRAG_DIR, f'srag_v2_{y}.parquet') for y in years]
+    if all(os.path.exists(p) for p in paths):
+        filters = [('uf', 'in', list(ufs))] if ufs and 'Todos' not in ufs else None
+        parts = [pd.read_parquet(p, columns=_SRAG_PANEL_COLS, filters=filters) for p in paths]
+        df = pd.concat(parts, ignore_index=True)
+        # Os anos podem ter conjuntos de categorias diferentes; concat devolve texto nesses casos.
+        return df.astype({c: 'category' for c in _SRAG_PANEL_COLS})
+
+    st.error("⚠️ Base SRAG não encontrada! Execute scripts/build_thesis_datasets.py --only srag.")
+    return pd.DataFrame(columns=_SRAG_PANEL_COLS)
+
+
 @st.cache_data(show_spinner=False)
 def load_and_preprocess_sim(ufs=['Todos']):
     """

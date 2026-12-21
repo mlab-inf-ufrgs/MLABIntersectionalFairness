@@ -4,7 +4,7 @@
 % Pacotes usados: booktabs, amsmath, url (ou hyperref), babel[brazilian]
 % Manter sincronizado com scripts/run_experiments.py, utils/fair_networks.py,
 % utils/bias_metrics.py, scripts/recompute_fairness.py e utils/thesis_datasets.py.
-% Última atualização: 17/12/2026 (etapa 1 concluída em todas as bases)
+% Última atualização: 21/12/2026 (desenho da etapa 2: rede adversarial, validação, verificação no COMPAS)
 % =============================================================================
 
 \section{Protocolo experimental e etapa 1}
@@ -78,7 +78,8 @@ subgrupo $g$ e $\bar{p}$ é a média no lote. O subgrupo de cada registro é
 usado apenas na penalização, não como entrada da rede. Na etapa 1, $\lambda$
 assume valores fixos, $\{0; 0{,}5; 1; 2; 4\}$, e os demais hiperparâmetros
 também são fixos (sem busca interna); $\lambda = 0$ corresponde à rede sem
-restrição.
+restrição. A FairMLP é uma linha de base; o método proposto, uma rede
+adversarial, é descrito na Seção~\ref{subsec:exp-etapa2}.
 
 Em todos os modelos, a classe predita é a favorável quando a probabilidade
 estimada é de pelo menos 0,5.
@@ -253,3 +254,51 @@ do recorte principal do SINASC está em discussão com a orientadora.
 A AUROC de 0,999 na base Intersectional Bias indica que o desfecho é quase
 inteiramente determinado pelas variáveis de entrada; a base serve como
 verificação do cálculo das métricas de equidade, não como caso de desempenho.
+
+% -----------------------------------------------------------------------------
+\subsection{Etapa 2: desenho (em implementação)}
+\label{subsec:exp-etapa2}
+
+\paragraph{Método proposto.}
+O método proposto é uma rede multitarefa com treinamento adversarial: um
+codificador compartilhado alimenta a cabeça da tarefa principal (prever o
+desfecho) e uma cabeça adversária por atributo sensível (prever, a partir da
+representação, o atributo 1 e o atributo 2). Cada cabeça adversária é ligada
+ao codificador por uma camada de reversão de gradiente com peso próprio,
+$\lambda_1$ ou $\lambda_2$, de modo que o codificador é treinado para
+\begin{equation}
+  \mathcal{L}_{\mathrm{total}} = \mathcal{L}_{\mathrm{tarefa}} -
+  \left( \lambda_1 \, \mathcal{L}_{\mathrm{adv},1} + \lambda_2 \,
+  \mathcal{L}_{\mathrm{adv},2} \right),
+  \label{eq:adversarial}
+\end{equation}
+enquanto cada cabeça adversária minimiza a própria perda. O NSGA-II busca os
+pares $(\lambda_1, \lambda_2)$ que formam a fronteira de Pareto entre
+desempenho e equidade. A FairMLP da etapa 1 (penalização de paridade
+demográfica com $\lambda$ único) não é o método proposto: é uma linha de base
+com outra estratégia de equidade.
+
+\paragraph{Treino, validação e teste.}
+As três dobras externas da etapa 1 são mantidas, de modo que o teste é o
+mesmo em que as linhas de base foram avaliadas. Dentro do treino de cada dobra,
+20\% formam um conjunto de validação, separado por amostragem estratificada por
+desfecho $\times$ subgrupo interseccional, com semente fixa; os 80\%
+restantes formam o conjunto de ajuste. Cada par $(\lambda_1, \lambda_2)$
+avaliado pelo NSGA-II treina a rede no ajuste; a aptidão e a evolução da busca
+(hipervolume por geração) são calculadas na validação. O teste é usado uma
+única vez, ao final, para avaliar as soluções da fronteira exatamente como
+foram encontradas, sem retreino.
+
+\paragraph{Verificação preliminar.}
+Antes de montar a busca, a rede foi treinada no COMPAS (dobra 1, três
+sementes) em uma grade $\lambda_1, \lambda_2 \in \{0; 0{,}5; 2; 8\}$, com
+métricas medidas apenas na validação. Três resultados orientam a etapa 2.
+Primeiro, $\lambda$ controla a troca entre desempenho e equidade: sem
+penalização, a AUROC é 0,738 e o Max AAOD interseccional, 0,270; com
+$\lambda_1 = 0{,}5$ e $\lambda_2 = 8$, 0,711 e 0,107. Segundo, a partir de
+$\lambda \approx 2$ a rede tende a predizer o desfecho favorável para todos,
+o que zera as métricas de equidade sem torná-la mais justa (o mesmo problema
+de soluções triviais da etapa 1); a busca precisa excluir ou penalizar essas
+soluções. Terceiro, com $\lambda$ alto a variação entre sementes é grande
+(desvio padrão da taxa de predição favorável de até 0,24), o que reforça a
+necessidade de avaliar cada solução com mais de uma semente.

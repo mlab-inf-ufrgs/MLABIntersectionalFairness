@@ -4,7 +4,7 @@
 % Packages used: booktabs, amsmath, url (or hyperref), babel[english]
 % Keep in sync with scripts/run_experiments.py, utils/fair_networks.py,
 % utils/bias_metrics.py, scripts/recompute_fairness.py and utils/thesis_datasets.py.
-% Last updated: 2026-12-17 (stage 1 completed on all datasets)
+% Last updated: 2026-12-21 (stage 2 design: adversarial network, validation set, COMPAS check)
 % =============================================================================
 
 \section{Experimental protocol and stage 1}
@@ -75,7 +75,8 @@ $\bar{p}_g$ is the mean predicted probability of the favourable outcome in
 subgroup $g$ and $\bar{p}$ is the batch mean. Each record's subgroup is used
 only in the penalty, not as a network input. In stage 1, $\lambda$ takes fixed
 values, $\{0, 0.5, 1, 2, 4\}$, and the other hyperparameters are also fixed
-(no inner search); $\lambda = 0$ is the unconstrained network.
+(no inner search); $\lambda = 0$ is the unconstrained network. FairMLP is a baseline; the proposed method, an adversarial network,
+is described in Section~\ref{subsec:exp-stage2}.
 
 In all models, the predicted class is the favourable one when the estimated
 probability is at least 0.5.
@@ -244,3 +245,50 @@ SINASC set is under discussion with the advisor.
 The AUROC of 0.999 on Intersectional Bias indicates that the outcome is almost
 entirely determined by the inputs; the dataset serves to check the fairness
 metric computation, not as a performance case.
+
+% -----------------------------------------------------------------------------
+\subsection{Stage 2: design (being implemented)}
+\label{subsec:exp-stage2}
+
+\paragraph{Proposed method.}
+The proposed method is a multitask network with adversarial training: a shared
+encoder feeds the main task head (predicting the outcome) and one adversarial
+head per sensitive attribute (predicting attribute 1 and attribute 2 from the
+representation). Each adversarial head is connected to the encoder through a
+gradient reversal layer with its own weight, $\lambda_1$ or $\lambda_2$, so the
+encoder is trained for
+\begin{equation}
+  \mathcal{L}_{\mathrm{total}} = \mathcal{L}_{\mathrm{task}} -
+  \left( \lambda_1 \, \mathcal{L}_{\mathrm{adv},1} + \lambda_2 \,
+  \mathcal{L}_{\mathrm{adv},2} \right),
+  \label{eq:adversarial-en}
+\end{equation}
+while each adversarial head minimises its own loss. NSGA-II searches for the
+pairs $(\lambda_1, \lambda_2)$ that form the Pareto front between performance
+and fairness. The stage 1 FairMLP (demographic parity penalty with a single
+$\lambda$) is not the proposed method: it is a baseline with a different
+fairness strategy.
+
+\paragraph{Training, validation and test.}
+The three outer folds of stage 1 are kept, so the test set is the same one on
+which the baselines were evaluated. Within each fold's training set, 20\% forms
+a validation set, drawn by sampling stratified by outcome $\times$
+intersectional subgroup with a fixed seed; the remaining 80\% is the fitting
+set. Each pair $(\lambda_1, \lambda_2)$ evaluated by NSGA-II trains the network
+on the fitting set; fitness and search progress (hypervolume per generation)
+are computed on the validation set. The test set is used once, at the end, to
+evaluate the front's solutions exactly as found, without retraining.
+
+\paragraph{Preliminary check.}
+Before building the search, the network was trained on COMPAS (fold 1, three
+seeds) over a grid $\lambda_1, \lambda_2 \in \{0, 0.5, 2, 8\}$, with metrics
+measured on the validation set only. Three results guide stage 2. First,
+$\lambda$ controls the trade-off between performance and fairness: without
+penalty, AUROC is 0.738 and intersectional Max AAOD 0.270; with
+$\lambda_1 = 0.5$ and $\lambda_2 = 8$, 0.711 and 0.107. Second, from
+$\lambda \approx 2$ the network tends to predict the favourable outcome for
+everyone, which zeroes the fairness metrics without making it fairer (the same
+trivial-solution problem as in stage 1); the search must exclude or penalise
+these solutions. Third, with high $\lambda$ the variation across seeds is large
+(standard deviation of the favourable prediction rate up to 0.24), which
+reinforces the need to evaluate each solution with more than one seed.

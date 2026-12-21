@@ -118,6 +118,10 @@ def results_key(dataset_name, year=None, group=None):
     ainda não tiver resultados. Novas bases entram aqui conforme forem processadas."""
     if dataset_name.startswith("SIH") and str(year) == "2024" and group is not None and sih_available():
         return f"sih_v2_2024_cap{int(group):02d}"
+    # SRAG: os modelos foram treinados com 2023 a 2025 juntos; a seção aparece em qualquer ano
+    # escolhido e o texto dela informa a base de treino.
+    if dataset_name.startswith("SRAG") and os.path.exists(os.path.join(ROOT, "srag", "all_results.parquet")):
+        return "srag_v2"
     return None
 
 
