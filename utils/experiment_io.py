@@ -148,7 +148,11 @@ def provenance():
     """Commit do repositório, versões das bibliotecas e máquina, para registrar em cada shard."""
     def _git(*args):
         try:
-            return subprocess.run(["git", *args], capture_output=True, text=True, timeout=10,
+            # --no-optional-locks: o "git status" não atualiza o índice nem cria .git/index.lock.
+            # Sem isso, unidades concorrentes no cluster disputavam a trava e deixavam o
+            # index.lock órfão (git_commit vazio em algumas unidades da etapa 1).
+            return subprocess.run(["git", "--no-optional-locks", *args], capture_output=True,
+                                  text=True, timeout=10,
                                   cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
         except Exception:
             return ""

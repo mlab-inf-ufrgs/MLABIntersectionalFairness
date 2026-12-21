@@ -4,7 +4,7 @@
 % Pacotes usados: booktabs, amsmath, url (ou hyperref), babel[brazilian]
 % Manter sincronizado com scripts/run_experiments.py, utils/fair_networks.py,
 % utils/bias_metrics.py, scripts/recompute_fairness.py e utils/thesis_datasets.py.
-% Última atualização: 21/12/2026 (desenho da etapa 2: rede adversarial, validação, verificação no COMPAS)
+% Última atualização: 21/12/2026 (etapa 2; métodos de referência de equidade; utils/baselines.py)
 % =============================================================================
 
 \section{Protocolo experimental e etapa 1}
@@ -157,7 +157,8 @@ executadas sobre os mesmos dados (impressão digital única por base) e sem
 alterações locais. Em três unidades das bases gerais o \emph{commit} não foi
 gravado (falha da chamada ao \texttt{git} sob acesso concorrente); o
 \emph{job} foi submetido no mesmo \emph{commit} das demais e o código não
-mudou durante a execução. A execução do SIH antecede o registro de
+mudou durante a execução; desde então, a consulta ao \texttt{git} é feita
+sem travar o índice do repositório. A execução do SIH antecede o registro de
 procedência por unidade.
 
 Os resultados brutos por unidade são exportados em CSV
@@ -302,3 +303,63 @@ de soluções triviais da etapa 1); a busca precisa excluir ou penalizar essas
 soluções. Terceiro, com $\lambda$ alto a variação entre sementes é grande
 (desvio padrão da taxa de predição favorável de até 0,24), o que reforça a
 necessidade de avaliar cada solução com mais de uma semente.
+
+% -----------------------------------------------------------------------------
+\subsection{Métodos de referência de equidade (em execução)}
+\label{subsec:exp-baselines}
+% Referências em texto; trocar por \cite{} com as chaves do biblio.bib. Hardt et al. (2016),
+% Zhang et al. (2018) e Kearns et al. (2018) já constam da proposta; Kamiran e Calders (2012)
+% e Bird et al. (2020, Fairlearn) são novas e devem ser conferidas antes de entrar no .bib.
+
+Para situar o método proposto em relação ao estado da arte, quatro métodos de
+mitigação de viés, um ou mais por família, são avaliados com o mesmo protocolo
+da etapa 1: as mesmas dobras externas, sementes, pré-processamento, limiar de
+decisão (0,5, exceto no pós-processamento) e métricas. Em todos, a restrição
+de equidade é definida sobre o subgrupo interseccional, e os atributos
+protegidos não entram como variáveis de entrada do classificador.
+
+\begin{itemize}
+  \item \textbf{Reponderação} (pré-processamento; Kamiran e Calders, 2012):
+  cada exemplo de treino recebe o peso $w(g, y) = P(g)\,P(y) / P(g, y)$,
+  estimado no treino da dobra, o que torna desfecho e subgrupo independentes
+  na distribuição ponderada. O classificador é o XGBoost, com a mesma busca de
+  hiperparâmetros da etapa 1 (otimizada pela AUROC). A implementação reproduz
+  os pesos do AIF360 até a precisão de máquina.
+  \item \textbf{Pós-processamento por limiar de grupo} (Hardt, Price e Srebro,
+  2016), via Fairlearn: o XGBoost (mesma busca) é treinado no conjunto de
+  ajuste (80\% do treino da dobra), e os limiares por subgrupo, sob a
+  restrição de \emph{equalized odds}, são escolhidos na validação (20\%),
+  com o mesmo desenho de validação da etapa 2. Dois objetivos são avaliados:
+  acurácia e acurácia balanceada. Subgrupos com menos de 30 casos na
+  validação, ou sem uma das classes, formam um grupo único. Esse método usa o
+  subgrupo na decisão (limiares diferentes por grupo), o que tem implicações
+  jurídicas a discutir; os demais não usam.
+  \item \textbf{Debiasing adversarial} (Zhang, Lemoine e Mitchell, 2018): o
+  preditor tem a mesma arquitetura da FairMLP; o adversário recebe a saída do
+  preditor e o rótulo verdadeiro (versão para \emph{equalized odds}) e tenta
+  prever o subgrupo interseccional. O gradiente do preditor é
+  $\nabla \mathcal{L}_P - \mathrm{proj}_{\nabla \mathcal{L}_A} \nabla
+  \mathcal{L}_P - \alpha \nabla \mathcal{L}_A$, com
+  $\alpha \in \{0{,}1;\, 0{,}3;\, 1;\, 3\}$. É o ancestral direto do método
+  proposto: um único adversário, sobre a interseção, com peso fixo. A
+  comparação isola a contribuição das cabeças por atributo e da busca
+  multiobjetivo.
+  \item \textbf{GerryFair} (Kearns, Neel, Roth e Wu, 2018): jogo entre um
+  aprendiz (regressão linear sensível a custo) e um auditor que busca o
+  subgrupo, definido por uma função linear dos atributos protegidos, com
+  maior violação da taxa de falsos negativos, isto é, de casos que mereciam o
+  desfecho favorável e não o receberam. Parâmetros: $C = 10$, até 50
+  iterações e tolerância $\gamma \in \{0{,}002;\, 0{,}01;\, 0{,}05\}$. Foi
+  usada uma implementação própria, vetorizada, que segue a do AIF360 0.6.1
+  com três diferenças: (i) na atualização dos custos, o AIF360 reinicia o
+  índice do subgrupo a cada exemplo, de modo que todos recebem a pertinência
+  do primeiro; aqui cada exemplo usa a própria; (ii) a taxa do subgrupo
+  complementar é calculada sobre os membros desse subgrupo; (iii) o aprendiz
+  não recebe os atributos protegidos, que no AIF360 fazem parte das entradas.
+  A implementação do AIF360 também percorre os exemplos em laços Python e não
+  escalaria para as bases do SUS.
+\end{itemize}
+
+São dez configurações por base, cada uma com três dobras e cinco sementes
+(150 unidades por base). A execução no PCAD usa o mesmo \emph{script} da
+etapa 1.

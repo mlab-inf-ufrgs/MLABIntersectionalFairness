@@ -4,7 +4,7 @@
 % Packages used: booktabs, amsmath, url (or hyperref), babel[english]
 % Keep in sync with scripts/run_experiments.py, utils/fair_networks.py,
 % utils/bias_metrics.py, scripts/recompute_fairness.py and utils/thesis_datasets.py.
-% Last updated: 2026-12-21 (stage 2 design: adversarial network, validation set, COMPAS check)
+% Last updated: 2026-12-21 (stage 2; fairness baselines; utils/baselines.py)
 % =============================================================================
 
 \section{Experimental protocol and stage 1}
@@ -152,7 +152,8 @@ of the modelled data. All units of each dataset ran on the same data (a single
 fingerprint per dataset) and without local changes. In three units of the
 general datasets the commit was not recorded (the \texttt{git} call failed
 under concurrent access); the job was submitted at the same commit as the
-others and the code did not change during the run. The SIH run predates
+others and the code did not change during the run; since then the \texttt{git}
+query runs without locking the repository index. The SIH run predates
 per-unit provenance recording.
 
 Raw per-unit results are exported as CSV (\texttt{results\_raw/}, with SHA-256
@@ -292,3 +293,61 @@ trivial-solution problem as in stage 1); the search must exclude or penalise
 these solutions. Third, with high $\lambda$ the variation across seeds is large
 (standard deviation of the favourable prediction rate up to 0.24), which
 reinforces the need to evaluate each solution with more than one seed.
+
+% -----------------------------------------------------------------------------
+\subsection{Fairness baselines (running)}
+\label{subsec:exp-baselines}
+% In-text references; replace with \cite{} using the biblio.bib keys. Hardt et al. (2016),
+% Zhang et al. (2018) and Kearns et al. (2018) are already in the proposal; Kamiran and Calders
+% (2012) and Bird et al. (2020, Fairlearn) are new and must be checked before entering the .bib.
+
+To position the proposed method against the state of the art, four bias
+mitigation methods, one or more per family, are evaluated with the stage~1
+protocol: the same outer folds, seeds, preprocessing, decision threshold (0.5,
+except for post-processing) and metrics. In all of them the fairness
+constraint is defined over the intersectional subgroup, and the protected
+attributes are not inputs of the classifier.
+
+\begin{itemize}
+  \item \textbf{Reweighing} (pre-processing; Kamiran and Calders, 2012): each
+  training example gets weight $w(g, y) = P(g)\,P(y) / P(g, y)$, estimated on
+  the fold's training set, which makes outcome and subgroup independent in the
+  weighted distribution. The classifier is XGBoost with the stage~1
+  hyperparameter search (optimised for AUROC). The implementation reproduces
+  the AIF360 weights to machine precision.
+  \item \textbf{Group-threshold post-processing} (Hardt, Price and Srebro,
+  2016), via Fairlearn: XGBoost (same search) is trained on the fitting set
+  (80\% of the fold's training set), and per-subgroup thresholds under
+  \emph{equalized odds} are chosen on the validation set (20\%), with the
+  stage~2 validation design. Two objectives are evaluated: accuracy and
+  balanced accuracy. Subgroups with fewer than 30 validation cases, or lacking
+  one of the classes, are merged into a single group. This method uses the
+  subgroup at decision time (different thresholds per group), which has legal
+  implications to discuss; the others do not.
+  \item \textbf{Adversarial debiasing} (Zhang, Lemoine and Mitchell, 2018): the
+  predictor has the FairMLP architecture; the adversary receives the
+  predictor's output and the true label (\emph{equalized odds} version) and
+  tries to predict the intersectional subgroup. The predictor's gradient is
+  $\nabla \mathcal{L}_P - \mathrm{proj}_{\nabla \mathcal{L}_A} \nabla
+  \mathcal{L}_P - \alpha \nabla \mathcal{L}_A$, with
+  $\alpha \in \{0.1,\, 0.3,\, 1,\, 3\}$. It is the direct ancestor of the
+  proposed method: a single adversary, on the intersection, with a fixed
+  weight. The comparison isolates the contribution of the per-attribute heads
+  and of the multi-objective search.
+  \item \textbf{GerryFair} (Kearns, Neel, Roth and Wu, 2018): a game between a
+  learner (cost-sensitive linear regression) and an auditor that searches for
+  the subgroup, defined by a linear function of the protected attributes, with
+  the largest violation of the false negative rate, that is, of cases that
+  deserved the favourable outcome and did not receive it. Parameters: $C = 10$,
+  up to 50 iterations and tolerance $\gamma \in \{0.002,\, 0.01,\, 0.05\}$. We
+  use our own vectorised implementation, which follows AIF360 0.6.1 with three
+  differences: (i) in the cost update, AIF360 resets the subgroup index for
+  every example, so all examples receive the membership of the first one; here
+  each example uses its own; (ii) the rate of the complementary subgroup is
+  computed over that subgroup's members; (iii) the learner does not receive the
+  protected attributes, which are inputs in AIF360. The AIF360 implementation
+  also loops over examples in Python and would not scale to the SUS datasets.
+\end{itemize}
+
+There are ten configurations per dataset, each with three folds and five seeds
+(150 units per dataset). The PCAD runs use the stage~1 script.

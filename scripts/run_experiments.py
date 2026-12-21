@@ -210,6 +210,22 @@ LAMBDA_MODEL_NAME = "FairMLP"
 LAMBDAS = [0.0, 0.5, 1.0, 2.0, 4.0]
 LAMBDAS_DRY_RUN = [0.0, 1.0]
 
+# Métodos de mitigação de referência (benchmark, fase B; utils/baselines.py). Só rodam com
+# --only baseline: o "all" continua enumerando exatamente as unidades da etapa 1.
+#   Reweighing-XGB    Kamiran & Calders (2012) + XGBoost ajustado por roc_auc (mesma busca da etapa 1)
+#   ThresholdOpt-XGB  Hardt et al. (2016): XGBoost (roc_auc) no ajuste (80%), limiares por subgrupo
+#                     na validação (20%), restrição equalized odds; config = objetivo
+#   Zhang2018         preditor com a arquitetura da FairMLP + adversário de Zhang et al. (2018)
+#   GerryFair         Kearns et al. (2018), restrição sobre falsos negativos (favorável negado)
+BASELINES = {
+    "Reweighing-XGB": ["roc_auc"],
+    "ThresholdOpt-XGB": ["eo_accuracy", "eo_balanced_accuracy"],
+    "Zhang2018": ["alpha_0.1", "alpha_0.3", "alpha_1", "alpha_3"],
+    "GerryFair": ["gamma_0.002", "gamma_0.01", "gamma_0.05"],
+}
+GERRYFAIR_C = 10.0
+GERRYFAIR_MAX_ITERS = 50
+
 OUTER_K = 3
 INNER_K = 3
 N_ITER_SEARCH = 30
@@ -645,6 +661,132 @@ def run_lambda_fold(prep, lam, fold_idx, run_ts, dry_run=False, seed=DEFAULT_SEE
 
 
 # ---------------------------------------------------------------------------
+# One outer fold: fairness mitigation baselines (benchmark, phase B)
+# ---------------------------------------------------------------------------
+
+def _tuned_xgb(X_fit, y_fit, feature_cols, impute_numeric, seed, dry_run, n_jobs, sample_weight=None):
+    """XGBoost com a mesma busca da etapa 1 (scoring roc_auc), sem atributos protegidos."""
+    model_cfg = MODELS["XGBoost"]
+    pipe = Pipeline([
+        ("pre", build_preprocessor(X_fit, feature_cols, impute_numeric=impute_numeric)),
+        ("clf", clone(model_cfg["estimator"]).set_params(random_state=seed)),
+    ])
+    is_large = len(X_fit) > 200_000
+    search = RandomizedSearchCV(
+        pipe, param_distributions=model_cfg["param_dist"],
+        n_iter=5 if dry_run else (10 if is_large else N_ITER_SEARCH),
+        cv=StratifiedKFold(n_splits=INNER_K, shuffle=True, random_state=CV_SEED),
+        scoring="roc_auc", n_jobs=1 if is_large else n_jobs, random_state=seed, refit=True,
+        error_score="raise",
+    )
+    fit_params = {} if sample_weight is None else {"clf__sample_weight": sample_weight}
+    search.fit(X_fit, y_fit, **fit_params)
+    return search.best_estimator_, str(search.best_params_)
+
+
+def _protected_onehot(X_train, X_test, attr_combination):
+    enc = OneHotEncoder(handle_unknown="ignore", sparse_output=False, dtype=np.float64)
+    return enc.fit_transform(X_train[attr_combination]), enc.transform(X_test[attr_combination])
+
+
+def run_baseline_fold(prep, method, config, fold_idx, run_ts, dry_run=False, n_jobs=1, seed=DEFAULT_SEED):
+    """Treina e avalia UM método de referência em UMA dobra externa.
+
+    Mesmas dobras, sementes, pré-processamento, limiar (0,5, exceto o pós-processamento) e métricas
+    da etapa 1. Devolve (metrics, subgroup_df, audit_df, preds_df); em falha, métricas NaN com
+    best_params == "FAILED".
+    """
+    from utils.baselines import (kamiran_calders_weights, fit_threshold_optimizer, recode_groups,
+                                 ZhangAdversarialClassifier, GerryFairClassifier)
+    from utils.splits import validation_split
+
+    X, y = prep["X"], prep["y"]
+    feature_cols, attrs = prep["feature_cols"], prep["attr_combination"]
+    fav = prep["favorable_encoded"]
+    train_idx, test_idx = prep["splits"][fold_idx]
+    X_train, X_test = X.iloc[train_idx], X.iloc[test_idx]
+    y_train, y_test = y.iloc[train_idx], y.iloc[test_idx]
+    g_train = prep["groups"].iloc[train_idx].to_numpy()
+    groups_test = prep["groups"].iloc[test_idx].reset_index(drop=True)
+
+    try:
+        if method == "Reweighing-XGB":
+            w = kamiran_calders_weights(y_train, g_train)
+            model, info = _tuned_xgb(X_train, y_train, feature_cols, prep["impute_numeric"], seed,
+                                     dry_run, n_jobs, sample_weight=w)
+            y_proba = model.predict_proba(X_test)
+            y_pred = (y_proba[:, 1] >= 0.5).astype(int)
+
+        elif method == "ThresholdOpt-XGB":
+            fit_pos, val_pos = validation_split(np.arange(len(train_idx)), y_train.to_numpy(),
+                                                g_train, frac=0.2, seed=CV_SEED)
+            model, info = _tuned_xgb(X_train.iloc[fit_pos], y_train.iloc[fit_pos], feature_cols,
+                                     prep["impute_numeric"], seed, dry_run, n_jobs)
+            objective = {"eo_accuracy": "accuracy_score",
+                         "eo_balanced_accuracy": "balanced_accuracy_score"}[config]
+            opt, keep = fit_threshold_optimizer(model, X_train.iloc[val_pos], y_train.iloc[val_pos],
+                                                g_train[val_pos], objective=objective)
+            g_test = recode_groups(groups_test, keep)
+            y_pred = np.asarray(opt.predict(X_test, sensitive_features=g_test, random_state=seed))
+            # Probabilidade de decisão favorável do classificador pós-processado (aleatorizado).
+            p = opt._pmf_predict(X_test, sensitive_features=g_test)[:, 1]
+            y_proba = np.vstack([1 - p, p]).T
+            info = f"{info} | grupos_limiar={len(keep)}"
+
+        elif method == "Zhang2018":
+            import torch
+            torch.set_num_threads(max(1, n_jobs))  # unidades paralelas no mesmo nó não disputam núcleos
+            alpha = float(config.split("_", 1)[1])
+            pre = build_preprocessor(X_train, feature_cols, sensitive_cols=attrs, pass_sensitive=True,
+                                     impute_numeric=prep["impute_numeric"])
+            clf = ZhangAdversarialClassifier(
+                hidden_dims=(128, 64), lr=0.001, epochs=3 if dry_run else 15,
+                batch_size=1024 if len(X_train) > 200_000 else 256, alpha=alpha,
+                num_sensitive_attrs=len(attrs), random_state=seed + fold_idx)
+            model = Pipeline([("pre", pre), ("clf", clf)]).fit(X_train, y_train)
+            y_proba = model.predict_proba(X_test)
+            y_pred = (y_proba[:, 1] >= 0.5).astype(int)
+            info = "fixed"
+
+        elif method == "GerryFair":
+            gamma = float(config.split("_", 1)[1])
+            pre = build_preprocessor(X_train, feature_cols, impute_numeric=prep["impute_numeric"])
+            Xf_train, Xf_test = pre.fit_transform(X_train), pre.transform(X_test)
+            Xp_train, _ = _protected_onehot(X_train, X_test, attrs)
+            clf = GerryFairClassifier(C=GERRYFAIR_C, gamma=gamma, fairness_def="FN",
+                                      max_iters=5 if dry_run else GERRYFAIR_MAX_ITERS)
+            clf.fit(Xf_train, y_train.to_numpy(), Xp_train)
+            y_proba = clf.predict_proba(Xf_test)
+            y_pred = (y_proba[:, 1] >= 0.5).astype(int)
+            info = f"iters={len(clf.classifiers_)}"
+        else:
+            raise ValueError(f"método desconhecido: {method}")
+    except Exception as e:
+        print(f" [Fold {fold_idx} Failed: {str(e)[:80]}]", end="", flush=True)
+        gc.collect()
+        return {"fold": fold_idx, "accuracy": np.nan, "recall": np.nan, "precision": np.nan,
+                "roc_auc": np.nan, "pr_auc": np.nan, "best_params": "FAILED"}, None, None, None
+
+    y_test_reset = y_test.reset_index(drop=True)
+    classes = [0, 1]
+    metrics = {"fold": fold_idx}
+    metrics.update(_global_metrics(y_test_reset, y_pred, y_proba, classes, fav))
+    metrics["best_params"] = info
+    preds_df = predictions_frame(X_test.index, y_test_reset, y_pred, y_proba, classes, fav)
+
+    sg_df, agg = calculate_model_fairness_metrics(
+        y_true=y_test_reset, y_pred=pd.Series(y_pred), groups_series=groups_test,
+        favorable_val=fav, min_ref_n=REF_MIN_N, undefined_as_nan=UNDEFINED_AS_NAN,
+    )
+    sg_df = _annotate_subgroups(sg_df, agg, prep, fold_idx, method, config, run_ts)
+    audit_df = _audit_subgroups(prep, test_idx, y_test_reset, y_pred, dict(
+        fold=fold_idx, model=method, opt_metric=config, run_timestamp=run_ts))
+    gc.collect()
+    print(".", end="", flush=True)
+    return metrics, sg_df, audit_df, preds_df
+
+
+# ---------------------------------------------------------------------------
 # Sequential mode: full experiment for one dataset
 # ---------------------------------------------------------------------------
 
@@ -805,6 +947,19 @@ def enumerate_units(configs_to_run, args):
                                 base, kind="lambda", model=LAMBDA_MODEL_NAME, config=f"lambda_{lam}",
                                 lam=lam, fold=fold, seed=seed, order=100_000 + l_idx,
                             ))
+            if "baseline" in kinds:
+                for b_idx, (method, configs) in enumerate(BASELINES.items()):
+                    if args.models is not None and method not in args.models:
+                        continue
+                    for c_idx, cfg in enumerate(configs):
+                        if args.baseline_configs is not None and cfg not in args.baseline_configs:
+                            continue
+                        for seed in args.seeds:
+                            for fold in folds:
+                                units.append(dict(
+                                    base, kind="baseline", model=method, config=cfg, lam=None,
+                                    fold=fold, seed=seed, order=200_000 + b_idx * 100 + c_idx,
+                                ))
     return units
 
 
@@ -813,6 +968,8 @@ def format_unit_args(unit):
     parts = ["--datasets", make_safe_key(unit["dataset_key"]), "--only", unit["kind"]]
     if unit["kind"] == "standard":
         parts += ["--models", unit["model"], "--opt-metrics", unit["config"]]
+    elif unit["kind"] == "baseline":
+        parts += ["--models", unit["model"], "--baseline-configs", unit["config"]]
     else:
         parts += ["--lambdas", str(unit["lam"])]
     parts += ["--folds", str(unit["fold"]), "--seeds", str(unit["seed"])]
@@ -846,6 +1003,12 @@ def run_units(units, args):
 
         if unit["kind"] == "standard":
             metrics, sg_df, audit_df, preds_df = run_standard_fold(
+                prep, unit["model"], unit["config"], unit["fold"], run_ts,
+                dry_run=args.dry_run, n_jobs=args.n_jobs, seed=unit["seed"],
+            )
+            failed = metrics["best_params"] == "FAILED"
+        elif unit["kind"] == "baseline":
+            metrics, sg_df, audit_df, preds_df = run_baseline_fold(
                 prep, unit["model"], unit["config"], unit["fold"], run_ts,
                 dry_run=args.dry_run, n_jobs=args.n_jobs, seed=unit["seed"],
             )
@@ -1040,9 +1203,10 @@ def main():
     )
     parser.add_argument(
         "--only",
-        choices=["all", "standard", "lambda"],
+        choices=["all", "standard", "lambda", "baseline"],
         default="all",
-        help="Which part to run: nested-CV standard models, the FairMLP lambda sweep, or both.",
+        help="Which part to run: nested-CV standard models, the FairMLP lambda sweep, or both "
+             "('all'). 'baseline' runs the fairness mitigation baselines (thesis registry only).",
     )
     parser.add_argument(
         "--n-jobs",
@@ -1064,6 +1228,8 @@ def main():
                         help="Sharded mode: subset of optimization metrics for the standard models.")
     parser.add_argument("--lambdas", nargs="+", type=float, default=None,
                         help="Sharded mode: fairness penalties for the FairMLP sweep.")
+    parser.add_argument("--baseline-configs", nargs="+", default=None,
+                        help=f"Sharded mode: configurations of the baselines {BASELINES}.")
     parser.add_argument("--folds", nargs="+", type=int, default=None, choices=list(range(OUTER_K)),
                         help="Sharded mode: outer folds to run (0-based).")
     parser.add_argument("--seeds", nargs="+", type=int, default=[DEFAULT_SEED],
@@ -1092,6 +1258,8 @@ def main():
     SAMPLE_ROWS = args.sample_rows
 
     load_registry(args.registry)
+    if args.only == "baseline" and (args.registry != "thesis" or not args.shard_dir and not args.print_units):
+        parser.error("--only baseline requires --registry thesis and --shard-dir.")
 
     configs_to_run = select_configs(args.datasets)
     if args.datasets:

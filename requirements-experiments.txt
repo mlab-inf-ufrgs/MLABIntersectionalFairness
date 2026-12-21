@@ -9,3 +9,4 @@ scipy>=1.17
 statsmodels==0.14.6
 xgboost==3.2.0
 torch==2.13.0
+fairlearn==0.15.0   # ThresholdOptimizer (Hardt et al., 2016) nos baselines do benchmark

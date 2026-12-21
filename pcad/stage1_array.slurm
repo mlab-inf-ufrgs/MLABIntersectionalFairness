@@ -27,6 +27,20 @@
 #   recortes ~190-230 h. Predições: ~2,8 MB por unidade (~1,3 GB nas 450 unidades).
 #
 # Juntar / exportar / trazer de volta: ver pcad/srag_array.slurm (trocar srag por ${RUN}).
+#
+# BASELINES DE EQUIDADE (benchmark, fase B; mesmo script, mesmas dobras e sementes): gere as
+# unidades com --only baseline. São 10 configurações x 3 dobras x 5 sementes = 150 unidades por base
+# (Reweighing-XGB, ThresholdOpt-XGB x2, Zhang2018 x4, GerryFair x3; ver BASELINES em
+# scripts/run_experiments.py). Exemplo:
+#   RUN=baselines_gerais
+#   python scripts/run_experiments.py --registry thesis --only baseline --print-units \
+#       --datasets adult acsincome acspubliccoverage compas_v2 intersectional_bias \
+#       --seeds 42 43 44 45 46 > pcad/units_${RUN}.txt          # 750 linhas
+# Grupos sugeridos: baselines_gerais (acima), baselines_srag (srag_v2, 150),
+# baselines_sinasc (sinasc_v2_prenatal sinasc_v2_nascimento, 300; --qos=medium) e
+# baselines_sih (os 17 capítulos sih_v2_2024_capNN, 2.550).
+# MEDIÇÕES (21/12/2026, local, 4 núcleos, COMPAS, 1 unidade): Reweighing-XGB e ThresholdOpt-XGB
+#   ~25 s (dominados pela busca do XGBoost), Zhang2018 ~6 s, GerryFair ~3 s.
 
 #SBATCH --partition=hype,tupi,shared
 #SBATCH --nodes=1
