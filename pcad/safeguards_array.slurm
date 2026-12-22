@@ -20,6 +20,17 @@
 #   (na máquina local) scp dos *_resumo.csv e *_solucoes.csv para data/results_thesis/salvaguardas/
 #   As probabilidades (*_probas.parquet) ficam no PCAD; servem para reanalisar com --reuse.
 #
+# Grade log (22/12/2026; λ em {0; 0,001; 0,003; 0,01; 0,03; 0,1; 0,3; 1; 3; 8}, 100 pares, 600 redes;
+# estimativa: o dobro do tempo da grade linear, até ~1 h por tarefa):
+#   mkdir -p runs/salvaguardas_log/logs
+#   sbatch --array=1-25 --exclude=bali2,draco5 --export=ALL,GRID=log,OUT=runs/salvaguardas_log \
+#       --output=runs/salvaguardas_log/logs/%A_%a.out --error=runs/salvaguardas_log/logs/%A_%a.err \
+#       pcad/safeguards_array.slurm
+#
+# Nós: em 21/12/2026, os nós bali2 e draco5 derrubaram redes do PyTorch com SIGILL (instrução
+# ilegal) em algumas bases (SIH cap. 21, SRAG); as mesmas tarefas concluíram em hype1-4 e draco4/6.
+# Ao reenviar uma tarefa com SIGILL: sbatch --array=N --exclude=bali2,draco5 pcad/safeguards_array.slurm
+#
 # Tempo: no COMPAS (3,6 mil casos no ajuste), 294 redes levaram 6,7 min em série na máquina local.
 # Com 100 mil casos e 16 redes em paralelo por nó, a estimativa é de 15 a 40 min por tarefa.
 
@@ -38,6 +49,8 @@ cd "${SLURM_SUBMIT_DIR}"
 source ~/venvs/tese/bin/activate
 
 UNITS=${UNITS:-pcad/units_salvaguardas.txt}
+GRID=${GRID:-linear}                                    # linear (49 pares) ou log (100 pares)
+OUT=${OUT:-runs/salvaguardas}
 THREADS=${THREADS:-2}                                   # threads do PyTorch por rede
 CPUS=${SLURM_CPUS_ON_NODE:-${SLURM_CPUS_PER_TASK}}
 JOBS=$(( CPUS / THREADS ))
@@ -49,6 +62,6 @@ echo "[salvaguardas ${SLURM_ARRAY_TASK_ID}] ${DATASET}: ${JOBS} redes em paralel
 echo "commit $(git rev-parse HEAD) alterações locais: $(git status --porcelain --untracked-files=no | wc -l)"
 
 python scripts/compare_safeguards.py --dataset "${DATASET}" --fold 0 --seeds 42 43 44 \
-    --sample 100000 --jobs "${JOBS}" --threads "${THREADS}" --out-dir runs/salvaguardas
+    --sample 100000 --grid "${GRID}" --jobs "${JOBS}" --threads "${THREADS}" --out-dir "${OUT}"
 
 echo "[salvaguardas ${SLURM_ARRAY_TASK_ID}] fim $(date -Is)"

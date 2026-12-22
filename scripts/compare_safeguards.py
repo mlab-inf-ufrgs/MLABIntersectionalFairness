@@ -21,6 +21,7 @@ elas vêm só da salvaguarda. Objetivos da fronteira: desempenho (maior) e Max A
 Uso:
     python scripts/compare_safeguards.py --dataset compas_v2 --fold 0 --seeds 42 43 44
     python scripts/compare_safeguards.py --dataset srag_v2 --sample 100000   # amostra estratificada
+    python scripts/compare_safeguards.py --dataset srag_v2 --sample 100000 --grid log
 Saídas em runs/checks/: probabilidades (parquet, reaproveitadas com --reuse), métricas por
 solução (CSV) e resumo por salvaguarda (CSV).
 """
@@ -42,7 +43,15 @@ from utils.fair_networks import AdversarialFairMLPClassifier  # noqa: E402
 from utils.pareto import hypervolume_3d, pareto_mask  # noqa: E402
 from utils.splits import validation_split  # noqa: E402
 
-GRID = [0.0, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+GRIDS = {
+    # Grade da primeira comparação (21/12/2026).
+    "linear": [0.0, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0],
+    # Escala logarítmica (22/12/2026): na grade linear, com desfecho desfavorável raro, 41% a 92%
+    # dos pares colapsaram mesmo com o limiar (AUROC ~0,5). A grade log desce até 0,001 para achar,
+    # em cada base, o λ a partir do qual a rede colapsa, e vai até 8 para manter o extremo mais
+    # justo nas bases balanceadas (no COMPAS, parar em 1 elevou o menor Max AAOD de 0,107 a 0,141).
+    "log": [0.0, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 8.0],
+}
 COLLAPSE = 0.99          # taxa de predição de uma classe acima disso = solução colapsada
 SAFEGUARDS = {           # nome: (pesos de classe, limiar na validação, descarte, métrica)
     "nenhuma":         (None, False, False, "auroc"),
@@ -89,7 +98,8 @@ def train_grid(args, prep, attrs, fit_idx, val_idx):
     X_fit, y_fit, X_val = X.iloc[fit_idx], y.iloc[fit_idx], X.iloc[val_idx]
     small = {k: prep[k] for k in ("feature_cols", "impute_numeric", "sens_dims")}
     cws = sorted({v[0] for v in SAFEGUARDS.values()}, key=str)
-    combos = list(itertools.product(cws, args.seeds, GRID, GRID))
+    grid = GRIDS[args.grid]
+    combos = list(itertools.product(cws, args.seeds, grid, grid))
     threads = max(1, args.threads)
     t0 = time.time()
     print(f"  {len(combos)} redes, {args.jobs} em paralelo x {threads} threads", flush=True)
@@ -165,6 +175,8 @@ def main():
                     help="Amostra estratificada (desfecho x subgrupo) do treino da dobra, para bases grandes.")
     ap.add_argument("--reuse", action="store_true", help="Reaproveita as probabilidades já salvas.")
     ap.add_argument("--out-dir", default=os.path.join("runs", "checks"))
+    ap.add_argument("--grid", choices=sorted(GRIDS), default="linear",
+                    help="Valores de λ1 e λ2: linear (0 a 8, 49 pares) ou log (0 e 0,001 a 8, 100 pares).")
     ap.add_argument("--jobs", type=int, default=1, help="Redes treinadas em paralelo.")
     ap.add_argument("--threads", type=int, default=4, help="Threads do PyTorch por rede.")
     args = ap.parse_args()
@@ -177,7 +189,8 @@ def main():
     if args.sample and args.sample < len(train_idx):
         train_idx, _ = validation_split(train_idx, y_all, g_all, frac=1 - args.sample / len(train_idx))
     fit_idx, val_idx = validation_split(train_idx, y_all, g_all)
-    tag = f"{args.dataset}_fold{args.fold}" + (f"_n{args.sample}" if args.sample else "")
+    tag = f"{args.dataset}_fold{args.fold}" + (f"_n{args.sample}" if args.sample else "") \
+        + ("" if args.grid == "linear" else f"_grid{args.grid}")
     print(f"{args.dataset} {attrs}: ajuste {len(fit_idx)}, validação {len(val_idx)}, "
           f"desfavorável na validação {100 * (y_all[val_idx] == 0).mean():.1f}%")
 
@@ -199,6 +212,7 @@ def main():
     summ.insert(1, "n_ajuste", len(fit_idx))
     summ.insert(2, "n_validacao", len(val_idx))
     summ.insert(3, "desfavoravel_validacao_%", round(100 * (y_val == 0).mean(), 1))
+    summ.insert(4, "grade", args.grid)
     summ.to_csv(os.path.join(args.out_dir, f"safeguards_{tag}_resumo.csv"), index=False)
     pd.set_option("display.width", 250)
     print(summ.to_string(index=False))

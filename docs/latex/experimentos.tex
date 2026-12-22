@@ -4,7 +4,7 @@
 % Pacotes usados: booktabs, amsmath, url (ou hyperref), babel[brazilian]
 % Manter sincronizado com scripts/run_experiments.py, utils/fair_networks.py,
 % utils/bias_metrics.py, scripts/recompute_fairness.py e utils/thesis_datasets.py.
-% Última atualização: 21/12/2026 (etapa 2; métodos de referência de equidade; utils/baselines.py)
+% Última atualização: 22/12/2026 (etapa 2: comparação de salvaguardas em 25 bases)
 % =============================================================================
 
 \section{Protocolo experimental e etapa 1}
@@ -306,6 +306,75 @@ de soluções triviais da etapa 1); a busca precisa excluir ou penalizar essas
 soluções. Terceiro, com $\lambda$ alto a variação entre sementes é grande
 (desvio padrão da taxa de predição favorável de até 0,24), o que reforça a
 necessidade de avaliar cada solução com mais de uma semente.
+
+\paragraph{Comparação de salvaguardas contra soluções triviais.}
+Para escolher como a busca trata as soluções colapsadas, seis salvaguardas
+foram comparadas em 25 bases (as oito bases da etapa 1 que não são do SIH e os
+17 capítulos do SIH). Em cada base, a rede adversarial foi treinada na dobra 1,
+com até 100 mil casos do treino (amostra estratificada por desfecho $\times$
+subgrupo; 80\% para ajuste e 20\% para validação), em uma grade
+$\lambda_1, \lambda_2 \in \{0; 0{,}25; 0{,}5; 1; 2; 4; 8\}$ (49 pares), três
+sementes e 15 épocas, com e sem pesos de classe. Todas as métricas são medidas
+na validação; o teste não é usado. Um par é considerado colapsado quando, em
+alguma semente, mais de 99\% das predições caem em uma única classe. As
+salvaguardas são: nenhuma; limiar de decisão escolhido na validação, pela
+maior acurácia balanceada (índice J de Youden); descarte dos pares colapsados
+antes de montar a fronteira; acurácia balanceada no lugar da AUROC como
+objetivo de desempenho; pesos de classe inversamente proporcionais à
+frequência; e limiar com descarte. Para cada salvaguarda, a fronteira de
+Pareto é montada sobre as médias por par (desempenho e Max AAOD de cada
+atributo), e o hipervolume útil é o hipervolume (ponto de referência 0,5 em
+cada objetivo) da fronteira restrita aos pares não colapsados.
+A Tabela~\ref{tab:salvaguardas} resume os resultados.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Salvaguardas contra soluções triviais: medianas entre as 25 bases
+  (validação da dobra 1). Recall desfavorável: média entre as soluções úteis
+  da fronteira. DP entre sementes: desvio padrão da taxa de predição favorável.}
+  \label{tab:salvaguardas}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Salvaguarda & Pares colapsados (\%) & Hipervolume útil & Bases sem solução útil & Recall desfavorável & DP entre sementes \\
+    \midrule
+    Nenhuma           & 98,0 & 0,000 & 15 & 0,50 & 0,017 \\
+    Descarte          & 98,0 & 0,046 & 11 & 0,43 & 0,008 \\
+    Métrica           & 98,0 & 0,010 & 12 & 0,45 & 0,017 \\
+    Pesos de classe   & 81,6 & 0,062 &  0 & 0,81 & 0,061 \\
+    Limiar            & 69,4 & 0,062 &  0 & 0,82 & 0,032 \\
+    Limiar + descarte & 69,4 & 0,062 &  0 & 0,81 & 0,034 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Três resultados orientam o desenho da busca. Primeiro, sem limiar ou pesos a
+busca não produz soluções úteis na maioria das bases de saúde: com nenhuma
+salvaguarda, 15 das 25 bases ficam sem nenhuma solução não colapsada na
+fronteira. Segundo, limiar e pesos de classe atingem o mesmo hipervolume útil
+mediano, mas os pesos dobram a variação entre sementes; acrescentar o descarte
+ao limiar não altera o resultado. Terceiro, mesmo com o limiar, a proporção de
+pares colapsados acompanha a raridade do desfecho desfavorável (correlação de
+Spearman de $-0{,}77$ entre as 25 bases), e não o tamanho da amostra: nas cinco
+bases com 46\% a 75\% de desfechos desfavoráveis, colapsam de 0\% a 8\% dos
+pares (0\% na ACSIncome, com 80 mil casos no ajuste); nas 20 bases com 0,4\% a
+15\% de desfechos desfavoráveis, de 41\% a 92\%. Os pares colapsados têm AUROC
+próxima de 0,5, ou seja, a representação perde a informação do desfecho, e
+nenhum limiar os recupera. Isso indica que, com desfecho raro, a escala de
+$\lambda$ usada na grade é grande demais em relação à perda da tarefa, o que
+motiva testar um espaço de busca menor e em escala logarítmica antes de fixar
+o do NSGA-II. Como o limiar é escolhido e avaliado na mesma validação, o
+desempenho dessa salvaguarda é levemente otimista; na busca, o teste
+permanece intocado. Resultados por base: painel do projeto, aba Modelos.
+
+\paragraph{Grade logarítmica (em execução).}
+A mesma comparação é repetida nas 25 bases com
+$\lambda_1, \lambda_2 \in \{0; 0{,}001; 0{,}003; 0{,}01; 0{,}03; 0{,}1; 0{,}3;
+1; 3; 8\}$ (100 pares), para localizar, em cada base, o valor de $\lambda$ a
+partir do qual a representação colapsa. A grade vai até 8 para preservar o
+extremo mais justo nas bases balanceadas: no COMPAS, uma grade limitada a
+$\lambda \le 1$ elevou o menor Max AAOD interseccional da fronteira útil de
+0,107 para 0,141 (uma semente). O resultado define o espaço de busca do
+NSGA-II.
 
 % -----------------------------------------------------------------------------
 \subsection{Métodos de referência de equidade (em execução)}

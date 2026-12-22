@@ -4,7 +4,7 @@
 % Packages used: booktabs, amsmath, url (or hyperref), babel[english]
 % Keep in sync with scripts/run_experiments.py, utils/fair_networks.py,
 % utils/bias_metrics.py, scripts/recompute_fairness.py and utils/thesis_datasets.py.
-% Last updated: 2026-12-21 (stage 2; fairness baselines; utils/baselines.py)
+% Last updated: 2026-12-22 (stage 2: safeguards comparison on 25 datasets)
 % =============================================================================
 
 \section{Experimental protocol and stage 1}
@@ -296,6 +296,76 @@ trivial-solution problem as in stage 1); the search must exclude or penalise
 these solutions. Third, with high $\lambda$ the variation across seeds is large
 (standard deviation of the favourable prediction rate up to 0.24), which
 reinforces the need to evaluate each solution with more than one seed.
+
+\paragraph{Safeguards against trivial solutions.}
+To choose how the search handles collapsed solutions, six safeguards were
+compared on 25 datasets (the eight non-SIH datasets of stage 1 and the 17 SIH
+chapters). On each dataset, the adversarial network was trained on fold 1,
+with up to 100 thousand training cases (sample stratified by outcome $\times$
+subgroup; 80\% fitting, 20\% validation), over a grid
+$\lambda_1, \lambda_2 \in \{0, 0.25, 0.5, 1, 2, 4, 8\}$ (49 pairs), three
+seeds and 15 epochs, with and without class weights. All metrics are measured
+on the validation set; the test set is not used. A pair is considered
+collapsed when, in some seed, more than 99\% of predictions fall in a single
+class. The safeguards are: none; decision threshold chosen on validation, by
+maximum balanced accuracy (Youden's J); discarding collapsed pairs before
+building the front; balanced accuracy instead of AUROC as the performance
+objective; class weights inversely proportional to frequency; and threshold
+plus discarding. For each safeguard, the Pareto front is built on per-pair
+means (performance and the Max AAOD of each attribute), and the useful
+hypervolume is the hypervolume (reference point 0.5 on each objective) of the
+front restricted to non-collapsed pairs.
+Table~\ref{tab:safeguards} summarises the results.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Safeguards against trivial solutions: medians across the 25
+  datasets (fold 1 validation). Unfavourable recall: mean over the front's
+  useful solutions. SD across seeds: standard deviation of the favourable
+  prediction rate.}
+  \label{tab:safeguards}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Safeguard & Collapsed pairs (\%) & Useful hypervolume & Datasets without useful solution & Unfavourable recall & SD across seeds \\
+    \midrule
+    None                 & 98.0 & 0.000 & 15 & 0.50 & 0.017 \\
+    Discard              & 98.0 & 0.046 & 11 & 0.43 & 0.008 \\
+    Metric               & 98.0 & 0.010 & 12 & 0.45 & 0.017 \\
+    Class weights        & 81.6 & 0.062 &  0 & 0.81 & 0.061 \\
+    Threshold            & 69.4 & 0.062 &  0 & 0.82 & 0.032 \\
+    Threshold + discard  & 69.4 & 0.062 &  0 & 0.81 & 0.034 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Three results shape the search design. First, without a threshold or class
+weights the search yields no useful solutions on most health datasets: with
+no safeguard, 15 of the 25 datasets have no non-collapsed solution on the
+front. Second, threshold and class weights reach the same median useful
+hypervolume, but class weights double the variation across seeds; adding
+discarding to the threshold does not change the result. Third, even with the
+threshold, the share of collapsed pairs follows the rarity of the
+unfavourable outcome (Spearman correlation of $-0.77$ across the 25
+datasets), not the sample size: on the five datasets with 46\% to 75\%
+unfavourable outcomes, 0\% to 8\% of pairs collapse (0\% on ACSIncome, with
+80 thousand fitting cases); on the 20 datasets with 0.4\% to 15\% unfavourable
+outcomes, 41\% to 92\%. Collapsed pairs have AUROC close to 0.5, i.e.\ the
+representation loses the outcome information, and no threshold recovers them.
+This indicates that, with a rare outcome, the $\lambda$ scale of the grid is
+too large relative to the task loss, which motivates testing a smaller,
+log-scale search space before fixing that of NSGA-II. Because the threshold is
+chosen and evaluated on the same validation set, this safeguard's performance
+is slightly optimistic; in the search, the test set remains untouched.
+Per-dataset results: project dashboard, Models tab.
+
+\paragraph{Logarithmic grid (running).}
+The same comparison is repeated on the 25 datasets with
+$\lambda_1, \lambda_2 \in \{0, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1, 3,
+8\}$ (100 pairs), to locate, on each dataset, the $\lambda$ value from which
+the representation collapses. The grid extends to 8 to preserve the fairest
+end on balanced datasets: on COMPAS, a grid capped at $\lambda \le 1$ raised
+the smallest intersectional Max AAOD of the useful front from 0.107 to 0.141
+(one seed). The result defines the NSGA-II search space.
 
 % -----------------------------------------------------------------------------
 \subsection{Fairness baselines (running)}
