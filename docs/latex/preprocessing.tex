@@ -3,7 +3,7 @@
 % File to be \input{} in the main document. Portuguese version: preprocessamento.tex
 % Packages used: booktabs, url (or hyperref)
 % Keep in sync with scripts/build_thesis_datasets.py.
-% Last updated: 2026-12-17 (stage 1 AUROC for COMPAS and SINASC)
+% Last updated: 2026-12-23 (NIJ Recidivism Forecasting Challenge)
 % =============================================================================
 
 \section{Preprocessing}
@@ -29,11 +29,11 @@ difference between race/skin colour groups persists within each age group or
 stems from the groups' age composition.
 
 The same design applies to the other datasets with three protected attributes
-(Adult, ACS and COMPAS): the first two form the intersection used in training,
+(Adult, ACS, COMPAS and NIJ): the first two form the intersection used in training,
 in the penalty and in the metrics, and the intersection with age group is
 audited on the same predictions. Age is an input variable in the finest form
 available: in years when present (SIH, SARS and COMPAS, with age group left out
-of the inputs); otherwise, the age group itself (Adult and ACS). In SINASC, the
+of the inputs); otherwise, the age group itself (Adult, ACS and NIJ). In SINASC, the
 mother's age group is part of the protected pair (race/skin colour $\times$ age
 group), as in the qualification.
 
@@ -432,6 +432,59 @@ cross-validation), AUROC rose from 0.694 ($\pm$0.005) without charge
 description to 0.701 with it; in the qualification, with six variables, it was
 0.69. In stage 1 of the experiments, with the full protocol (nested hyperparameter
 search and five seeds), mean AUROC ranged from 0.733 to 0.739, depending on the model.
+
+% -----------------------------------------------------------------------------
+\subsection{NIJ Recidivism Forecasting Challenge}
+\label{subsec:pre-nij}
+% Terms of use: access through the DOJ data portal requires accepting terms from the State of
+% Georgia; check the required citation and restrictions before publishing or redistributing.
+
+\paragraph{Source.}
+The full file of the U.S. National Institute of Justice (NIJ) recidivism
+forecasting challenge was used (\texttt{nij-challenge2021\_full\_dataset.csv},
+SHA256 checked by the script), with the official codebook (Appendix~2 --
+Codebook, 2021-03-29). It covers 25,835 people released from prison to
+discretionary parole in Georgia between 2013 and 2015, with data from the
+state's Department of Community Supervision and Crime Information Center. No
+rows are excluded. The outcome is a new arrest for a felony or misdemeanor
+within three years of the start of supervision
+(\texttt{Recidivism\_Within\_3years}; 57.7\%); the favourable outcome is no
+recidivism. The dataset is a criminal-justice reference case, alongside
+COMPAS, and is outside the thesis's health domain.
+
+\paragraph{Protected attributes.}
+Sex, race and age group at release. Race has only two categories in the public
+file (Black and White) and 87.7\% of people are men. The sex $\times$ race
+intersection (four subgroups) is used in training, in the penalty and in the
+metrics; the audit with the seven age groups (18--22 to 48 or older) has 28
+subgroups, the smallest with 59 people. Since age is only available in
+groups, the group itself also enters as an input, as in Adult and ACS.
+
+\paragraph{Input variables.}
+Only information available at release is used: education, number of
+dependents, conviction offense group (missing for 12.7\% of people, treated
+as its own category), years in prison, prior arrests and convictions by type,
+prior parole and probation revocations, parole conditions and residence region
+(Census PUMA, 25 groups). Top-coded counts in the public file (e.g.\ ``10 or
+more'') take the cap value. Four columns are unnamed in the public file
+(\texttt{\_v1} to \texttt{\_v4}); their position in the codebook and their
+scales identify them as arrests and convictions for parole violations and
+convictions with domestic-violence and gun charges. Excluded: (i) supervision
+activities (violations, drug tests, employment, program attendance and moves),
+measured during parole, in the same period in which the outcome is observed,
+which would be information leakage; (ii) gang affiliation, missing for all
+women and for no man, so its absence would reveal sex; (iii) the risk score
+and supervision level assigned by the state, which are the output of
+Georgia's risk instrument; and (iv) recidivism by year, the identifier and
+the challenge's training flag (the protocol uses its own folds). Residence
+region is recorded as a possible proxy for race.
+
+\paragraph{Limitation.}
+The outcome is arrest, not conviction: it also reflects policing intensity,
+which differs across groups, so the label itself may carry bias. The dataset
+can be regenerated with
+\texttt{python scripts/build\_thesis\_datasets.py --only nij}, after
+downloading the NIJ file to \texttt{data/raw/nij/}.
 
 % -----------------------------------------------------------------------------
 \subsection{Live Birth Information System (SINASC)}

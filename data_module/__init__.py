@@ -43,56 +43,55 @@ DATASETS = {
         'description_pt': "Avalia se a renda anual excede $50K.",
         'description_en': "Evaluates if annual income exceeds $50K."
     },
-    # --- OCULTADOS PARA A PROPOSTA DE TESE (Serão ativados na Tese final) ---
-    # 'ACSIncome (Folktables) 🇺🇸': {
-    #     'loader': lambda: load_local_parquet('acsincome_processed.parquet'),
-    #     'target': 'PINCP',
-    #     'favorable_val': 1,
-    #     'protected_attributes': ['SEX', 'RAC1P', 'AGEP_Group'],
-    #     'proxy_attributes': ['SCHL'],
-    #     'country': '🇺🇸 Estados Unidos',
-    #     'icon': '💵',
-    #     'domain': 'Censo Demográfico / Renda (ACS)',
-    #     'link': 'https://github.com/socialfoundations/folktables',
-    #     'year': '2018',
-    #     'n_approx': '~370K (CA)',
-    #     'target_label': 'Renda anual',
-    #     'favorable_label': 'Renda > $50K',
-    #     'description': "Substituto moderno do Adult, baseado no American Community Survey (ACS). Avalia se a renda anual excede $50K, com dados contemporâneos."
-    # },
-    # 'ACSPublicCoverage (Folktables) 🇺🇸': {
-    #     'loader': lambda: load_local_parquet('acspubliccoverage_processed.parquet'),
-    #     'target': 'PUBCOV',
-    #     'favorable_val': 1,
-    #     'protected_attributes': ['SEX', 'RAC1P', 'AGEP_Group'],
-    #     'proxy_attributes': [],
-    #     'country': '🇺🇸 Estados Unidos',
-    #     'icon': '🏥',
-    #     'domain': 'Saúde Pública / Cobertura',
-    #     'link': 'https://github.com/socialfoundations/folktables',
-    #     'year': '2018',
-    #     'n_approx': '~370K (CA)',
-    #     'target_label': 'Seguro de saúde público',
-    #     'favorable_label': 'Possui cobertura',
-    #     'description': "Prevê a probabilidade de um indivíduo possuir cobertura de seguro-saúde público, fortemente associado a determinantes sociais da saúde."
-    # },
-    # 'NIJ Recidivism 🇺🇸': {
-    #     'loader': lambda: load_local_parquet('nij_processed.parquet'),
-    #     'target': 'Recidivism_Arrest',
-    #     'favorable_val': 0,
-    #     'protected_attributes': ['Sex', 'Race', 'Age'],
-    #     'proxy_attributes': [],
-    #     'country': '🇺🇸 Estados Unidos',
-    #     'icon': '🚔',
-    #     'domain': 'Justiça Criminal',
-    #     'link': 'https://nij.ojp.gov/funding/recidivism-forecasting-challenge',
-    #     'year': '2021',
-    #     'original_n': 25835,
-    #     'target_label': 'Reincidência criminal',
-    #     'favorable_label': 'Não reincidência',
-    #     'description': "Prevê reincidência criminal ao longo de 1, 2 e 3 anos, com base em dados de indivíduos soltos na Geórgia (2013-2015)."
-    # },
-    # ------------------------------------------------------------------------
+    # ACS (Folktables): mesmos arquivos processados usados na tese (utils/thesis_datasets.py).
+    'ACSIncome (Folktables) 🇺🇸': {
+        'loader': lambda: load_local_parquet('acsincome_processed.parquet'),
+        'target': 'PINCP',
+        'favorable_val': 1,
+        'target_mapping': {1: '> $50K', 0: '<= $50K'},
+        'protected_attributes': ['SEX', 'RAC1P', 'AGEP_Group'],
+        'primary_protected': 'RAC1P',
+        'privileged_group': 'White',
+        'unprivileged_group': 'Black',
+        'proxy_attributes': ['SCHL'],
+        'country_pt': '🇺🇸 Estados Unidos',
+        'country_en': '🇺🇸 United States',
+        'icon': '💵',
+        'domain_pt': 'Renda',
+        'domain_en': 'Income',
+        'link': 'https://github.com/socialfoundations/folktables',
+        'year': '2018',
+        'target_label_pt': 'Renda anual',
+        'target_label_en': 'Annual income',
+        'favorable_label_pt': 'Renda > $50K',
+        'favorable_label_en': 'Income > $50K',
+        'description_pt': "Substituto moderno do Adult, baseado no American Community Survey (ACS 2018, 1 ano, Califórnia). Avalia se a renda anual excede $50K.",
+        'description_en': "Modern replacement for Adult, based on the American Community Survey (ACS 2018, 1-year, California). Evaluates if annual income exceeds $50K."
+    },
+    'ACSPublicCoverage (Folktables) 🇺🇸': {
+        'loader': lambda: load_local_parquet('acspubliccoverage_processed.parquet'),
+        'target': 'PUBCOV',
+        'favorable_val': 1,
+        'target_mapping': {1: 'Possui cobertura', 0: 'Sem cobertura'},
+        'protected_attributes': ['SEX', 'RAC1P', 'AGEP_Group'],
+        'primary_protected': 'RAC1P',
+        'privileged_group': 'White',
+        'unprivileged_group': 'Black',
+        'proxy_attributes': [],
+        'country_pt': '🇺🇸 Estados Unidos',
+        'country_en': '🇺🇸 United States',
+        'icon': '🏥',
+        'domain_pt': 'Saúde Pública / Cobertura',
+        'domain_en': 'Public Health / Coverage',
+        'link': 'https://github.com/socialfoundations/folktables',
+        'year': '2018',
+        'target_label_pt': 'Seguro de saúde público',
+        'target_label_en': 'Public health insurance',
+        'favorable_label_pt': 'Possui cobertura',
+        'favorable_label_en': 'Has coverage',
+        'description_pt': "Prevê se a pessoa possui cobertura de seguro-saúde público (ACS 2018, 1 ano, Califórnia; a tarefa do Folktables restringe a pessoas com menos de 65 anos e renda abaixo de US$ 30 mil). Fortemente associado a determinantes sociais da saúde.",
+        'description_en': "Predicts whether a person has public health insurance coverage (ACS 2018, 1-year, California; the Folktables task restricts to people under 65 with income below US$30K). Strongly associated with social determinants of health."
+    },
     'COMPAS 🇺🇸': {
         'loader': lambda: load_local_parquet('compas_processed.parquet'),
         'target': 'two_year_recid',
@@ -288,3 +287,34 @@ DATASETS = {
         'description_en': "Notifiable Diseases Information System (SINAN). Evaluates the evolution of compulsory notifiable disease cases."
     }
 }
+
+# NIJ Recidivism Forecasting Challenge (Geórgia): mesma base processada da tese
+# (scripts/build_thesis_datasets.py --only nij). Só aparece se o parquet existir; ele só vai para o
+# repositório depois de conferidos os termos de uso do portal de dados do DOJ.
+_NIJ_PARQUET = os.path.join('thesis', 'nij.parquet')
+if os.path.exists(os.path.join(os.path.dirname(__file__), '..', 'data', 'processed', _NIJ_PARQUET)):
+    DATASETS['NIJ Recidivism 🇺🇸'] = {
+        'loader': lambda: load_local_parquet(_NIJ_PARQUET),
+        'target': 'Recidivism_Within_3years',
+        'favorable_val': 0,
+        'target_mapping': {0: 'Não Reincidente', 1: 'Reincidente'},
+        'protected_attributes': ['sex', 'race', 'age_group'],
+        'primary_protected': 'race',
+        'privileged_group': 'White',
+        'unprivileged_group': 'Black',
+        'proxy_attributes': ['Residence_PUMA'],
+        'country_pt': '🇺🇸 Estados Unidos',
+        'country_en': '🇺🇸 United States',
+        'icon': '🚔',
+        'domain_pt': 'Justiça Criminal',
+        'domain_en': 'Criminal Justice',
+        'link': 'https://nij.ojp.gov/funding/recidivism-forecasting-challenge',
+        'year': '2013-2015',
+        'original_n': 25835,
+        'target_label_pt': 'Nova prisão em até 3 anos',
+        'target_label_en': 'New arrest within 3 years',
+        'favorable_label_pt': 'Não reincidência',
+        'favorable_label_en': 'No recidivism',
+        'description_pt': "Pessoas soltas em liberdade condicional na Geórgia (EUA), 2013-2015 (desafio do National Institute of Justice). Prevê nova prisão em até 3 anos, só com informações disponíveis na soltura. Raça tem apenas duas categorias (Black e White); o desfecho é prisão, não condenação.",
+        'description_en': "People released on parole in Georgia (USA), 2013-2015 (National Institute of Justice challenge). Predicts a new arrest within 3 years, using only information available at release. Race has only two categories (Black and White); the outcome is arrest, not conviction."
+    }

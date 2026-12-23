@@ -198,6 +198,24 @@ COMPAS_FEATURES = [
     "age", "priors_count", "juv_fel_count", "juv_misd_count", "juv_other_count",
     "c_charge_degree", "charge_desc", "days_in_jail",
 ]
+# --- NIJ (Geórgia): informação disponível na soltura (história prisional e criminal anterior e
+# condições da condicional). Não entram: atividades da supervisão (medidas durante a condicional,
+# no mesmo período do desfecho: vazamento), Gang_Affiliated (ausente para 100% das mulheres:
+# revelaria o sexo), escore e nível de supervisão da Geórgia (saída do instrumento de risco do
+# estado), reincidência por ano, ID e Training_Sample. Gerada por build_thesis_datasets --only nij.
+NIJ_FEATURES = [
+    "age_group", "Residence_PUMA", "Education_Level", "Dependents", "Prison_Offense", "Prison_Years",
+    "Prior_Arrest_Episodes_Felony", "Prior_Arrest_Episodes_Misd", "Prior_Arrest_Episodes_Violent",
+    "Prior_Arrest_Episodes_Property", "Prior_Arrest_Episodes_Drug",
+    "Prior_Arrest_Episodes_PPViolationCharges", "Prior_Arrest_Episodes_DVCharges",
+    "Prior_Arrest_Episodes_GunCharges", "Prior_Conviction_Episodes_Felony",
+    "Prior_Conviction_Episodes_Misd", "Prior_Conviction_Episodes_Viol",
+    "Prior_Conviction_Episodes_Prop", "Prior_Conviction_Episodes_Drug",
+    "Prior_Conviction_Episodes_PPViolationCharges", "Prior_Conviction_Episodes_DVCharges",
+    "Prior_Conviction_Episodes_GunCharges", "Prior_Revocations_Parole",
+    "Prior_Revocations_Probation", "Condition_MH_SA", "Condition_Cog_Ed", "Condition_Other",
+]
+
 THESIS_DATASETS = {
     "adult": {
         "loader": _parquet("adult_processed.parquet"),
@@ -246,6 +264,16 @@ THESIS_DATASETS = {
         "audit_attr_combinations": [["SEX", "RAC1P", "AGEP_Group"]],
         "proxy_attributes": [],
         "domain": "Cobertura pública de saúde (EUA, ACS 2018, Califórnia)",
+    },
+    "nij": {
+        "loader": _parquet("thesis/nij.parquet"),
+        "target": "Recidivism_Within_3years",
+        "favorable_val": 0,
+        "protected_attributes": ["sex", "race", "age_group"],
+        "audit_attr_combinations": [["sex", "race", "age_group"]],
+        "proxy_attributes": ["Residence_PUMA"],
+        "feature_columns": NIJ_FEATURES,
+        "domain": "Justiça criminal (EUA, Geórgia, 2013-2015)",
     },
     **_sih_registry(),
     **_srag_registry(),

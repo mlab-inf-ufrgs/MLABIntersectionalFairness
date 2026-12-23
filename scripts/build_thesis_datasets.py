@@ -15,6 +15,7 @@ de data/processed/ usados na qualificação:
   srag_v2/srag_v2_{ano}.parquet              SRAG (SIVEP-Gripe): hospitalizações notificadas no ano
   srag_v2/srag_v2_{ano}_exclusoes.csv        SRAG: funil de exclusões
   srag_v2/srag_v2_{ano}_ausencia.csv         SRAG: ausência (vazio ou 9) de cada variável bruta, por raça/cor
+  nij.parquet                        NIJ Recidivism Forecasting Challenge (Geórgia, EUA)
   intersectional_bias_train.parquet  OpenML 44202 (10.000 instâncias)
   intersectional_bias_test.parquet   OpenML 44203 (1.000 instâncias)
 
@@ -29,6 +30,7 @@ Uso
   python scripts/build_thesis_datasets.py --only sih        # internações de 2024; requer pyreaddbc
   python scripts/download_opendatasus.py --only srag        # baixa os parquets nacionais da SRAG
   python scripts/build_thesis_datasets.py --only srag       # 2023-2025
+  python scripts/build_thesis_datasets.py --only nij        # requer data/raw/nij/ (ver build_nij)
 
 Cada base é conferida contra a versão da qualificação: aplicadas as mesmas regras,
 as colunas em comum devem coincidir.
@@ -46,6 +48,7 @@ import pandas as pd
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PROCESSED_DIR = os.path.join(PROJECT_ROOT, "data", "processed")
 OUT_DIR = os.path.join(PROCESSED_DIR, "thesis")
+sys.path.insert(0, PROJECT_ROOT)
 
 try:
     if hasattr(sys.stdout, "reconfigure"):
@@ -120,6 +123,74 @@ def build_compas():
     path = os.path.join(OUT_DIR, "compas_v2.parquet")
     out.to_parquet(path, index=False, compression="zstd")
     print(f"[COMPAS] salvo em {path}")
+
+# ---------------------------------------------------------------------------
+# NIJ Recidivism Forecasting Challenge (Geórgia, EUA)
+# ---------------------------------------------------------------------------
+
+NIJ_RAW = os.path.join(PROJECT_ROOT, "data", "raw", "nij", "nij-challenge2021_full_dataset.csv")
+NIJ_URL = "https://nij.ojp.gov/sites/nij/files/media/document/nij-challenge2021_full_dataset.csv"
+NIJ_SHA256 = "2df247209bea3ad2d861ef1624461ef73b5b792f01593da0b6f18e3de1b72f5c"
+# No arquivo público, quatro colunas vêm sem nome; a posição no dicionário de variáveis
+# (Appendix 2 - Codebook, 29/03/2021) e as escalas identificam cada uma.
+NIJ_UNNAMED = {
+    "_v1": "Prior_Arrest_Episodes_PPViolationCharges",       # 0-5+
+    "_v2": "Prior_Conviction_Episodes_PPViolationCharges",   # sim/não
+    "_v3": "Prior_Conviction_Episodes_DVCharges",            # sim/não
+    "_v4": "Prior_Conviction_Episodes_GunCharges",           # sim/não
+}
+NIJ_ORDINAL = {
+    "Education_Level": {"Less than HS diploma": 0, "High School Diploma": 1, "At least some college": 2},
+    "Prison_Years": {"Less than 1 year": 0, "1-2 years": 1, "Greater than 2 to 3 years": 2,
+                     "More than 3 years": 3},
+}
+from utils.thesis_datasets import NIJ_FEATURES  # noqa: E402  (variáveis de entrada; definidas no registro)
+
+
+def build_nij():
+    """
+    NIJ Recidivism Forecasting Challenge: 25.835 pessoas soltas em liberdade condicional na
+    Geórgia (2013-2015). Desfecho: nova prisão (felony ou misdemeanor) em até 3 anos do início da
+    supervisão (favorável = não). Atributos protegidos: sexo, raça (só Black e White) e faixa
+    etária na soltura (7 faixas; é a forma mais fina disponível, então também entra como variável
+    de entrada, como no Adult e no ACS). Arquivo bruto: baixar NIJ_URL para NIJ_RAW após aceitar
+    os termos de uso no portal de dados do DOJ; o SHA256 é conferido.
+    """
+    import hashlib
+    with open(NIJ_RAW, "rb") as fh:
+        digest = hashlib.sha256(fh.read()).hexdigest()
+    if digest != NIJ_SHA256:
+        raise ValueError(f"[NIJ] SHA256 diferente do esperado: {digest}")
+    df = pd.read_csv(NIJ_RAW).rename(columns=NIJ_UNNAMED)
+
+    out = pd.DataFrame({
+        "Recidivism_Within_3years": df["Recidivism_Within_3years"].map({"Yes": 1, "No": 0}),
+        "sex": df["Gender"].map({"M": "Male", "F": "Female"}),
+        "race": df["Race"].map({"BLACK": "Black", "WHITE": "White"}),
+        "age_group": df["Age_at_Release"].replace({"48 or older": "48+"}),
+    })
+    for col in NIJ_FEATURES[1:]:
+        v = df[col]
+        if col == "Residence_PUMA":
+            out[col] = "PUMA " + v.astype(int).astype(str).str.zfill(2)
+        elif col == "Prison_Offense":
+            out[col] = v.fillna("Missing")
+        elif col in NIJ_ORDINAL:
+            out[col] = v.map(NIJ_ORDINAL[col])
+        elif set(v.dropna().unique()) <= {"Yes", "No"}:
+            out[col] = v.map({"Yes": 1, "No": 0})
+        else:  # contagens com teto ("10 or more" -> 10)
+            out[col] = v.astype(str).str.replace(r"\s*or more$", "", regex=True).astype(int)
+    if out.isna().any().any():
+        raise ValueError(f"[NIJ] valores ausentes inesperados: {out.columns[out.isna().any()].tolist()}")
+
+    sub = out.groupby(["sex", "race", "age_group"]).size()
+    print(f"[NIJ] {out.shape[0]:,} linhas x {out.shape[1]} colunas; reincidência em 3 anos "
+          f"{out['Recidivism_Within_3years'].mean():.1%}")
+    print(f"[NIJ] subgrupos sexo x raça x faixa etária: {len(sub)} (menor n = {sub.min()})")
+    path = os.path.join(OUT_DIR, "nij.parquet")
+    out.to_parquet(path, index=False, compression="zstd")
+    print(f"[NIJ] salvo em {path}")
 
 
 # ---------------------------------------------------------------------------
@@ -864,7 +935,7 @@ def build_srag(years=(2023, 2024, 2025)):
 
 def main():
     parser = argparse.ArgumentParser(description="Build the thesis versions of the datasets.")
-    parser.add_argument("--only", nargs="+", choices=["compas", "synthetic", "sinasc", "sih", "srag"],
+    parser.add_argument("--only", nargs="+", choices=["compas", "synthetic", "sinasc", "sih", "srag", "nij"],
                         default=["compas", "synthetic", "sinasc"])
     parser.add_argument("--sinasc-years", nargs="+", type=int, default=[2022, 2023, 2024],
                         help="Anos do SINASC (padrão: 2022 2023 2024, os consolidados).")
@@ -889,6 +960,8 @@ def main():
         build_sih(year=args.sih_year, last_comp=args.sih_last_comp)
     if "srag" in args.only:
         build_srag(years=args.srag_years)
+    if "nij" in args.only:
+        build_nij()
 
 
 if __name__ == "__main__":
