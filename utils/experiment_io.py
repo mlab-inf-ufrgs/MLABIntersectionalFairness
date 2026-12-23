@@ -201,6 +201,9 @@ def collect_shards(shard_dir, out_dir, expected_folds=None, verbose=True):
     nome e esquema dos resultados da execução sequencial:
         <prefix>_results.parquet, <prefix>_subgroup_results.parquet,
         <prefix>_lambda_sweep.parquet, all_results.parquet, all_subgroup_results.parquet
+    Métodos de referência de equidade (kind "baseline") vão para <prefix>_baselines.parquet e
+    <prefix>_baseline_subgroup_results.parquet, e também entram nos arquivos all_*; a coluna
+    opt_metric guarda a configuração do método (ex.: alpha_1).
     Diferença: há uma coluna extra `seed` (uma linha agregada por seed).
     Se houver shards de auditoria (*.audit.parquet), grava também all_audit_subgroup_results.parquet
     (uma linha por subgrupo da interseção de auditoria, fold, configuração e seed).
@@ -224,7 +227,8 @@ def collect_shards(shard_dir, out_dir, expected_folds=None, verbose=True):
         attrs_str = m_ds["attrs"].iloc[0]
         s_ds = subgroups[subgroups["out_prefix"] == out_prefix] if not subgroups.empty else subgroups
 
-        for kind, out_name in (("standard", "results"), ("lambda", "lambda_sweep")):
+        for kind, out_name in (("standard", "results"), ("lambda", "lambda_sweep"),
+                               ("baseline", "baselines")):
             m_kind = m_ds[m_ds["kind"] == kind]
             if m_kind.empty:
                 continue
@@ -264,7 +268,7 @@ def collect_shards(shard_dir, out_dir, expected_folds=None, verbose=True):
                 agg_rows.append(row)
                 if not sg.empty:
                     drop = ["out_prefix", "kind"]
-                    if kind == "standard" and "lambda_fairness" in sg.columns:
+                    if kind != "lambda" and "lambda_fairness" in sg.columns:
                         drop.append("lambda_fairness")
                     sub_frames.append(sg.drop(columns=drop))
 
@@ -280,8 +284,9 @@ def collect_shards(shard_dir, out_dir, expected_folds=None, verbose=True):
             if sub_frames:
                 sub_df = pd.concat(sub_frames, ignore_index=True)
                 all_sub.append(sub_df)
-                if kind == "standard":
-                    sub_path = os.path.join(out_dir, f"{out_prefix}_subgroup_results.parquet")
+                if kind != "lambda":
+                    sub_name = "subgroup_results" if kind == "standard" else "baseline_subgroup_results"
+                    sub_path = os.path.join(out_dir, f"{out_prefix}_{sub_name}.parquet")
                     sub_df.to_parquet(sub_path, index=False, compression="zstd")
                     if verbose:
                         print(f"  [SAVED] {sub_path}  ({len(sub_df)} linhas)")

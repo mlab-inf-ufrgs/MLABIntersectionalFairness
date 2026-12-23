@@ -123,6 +123,8 @@ def main():
     res = pd.read_parquet(rdir / "all_results.parquet")
     sub = pd.read_parquet(rdir / "all_subgroup_results.parquet")
     for df in (res, sub):
+        if "lambda_fairness" not in df:      # execuções só de baselines (ou só modelos padrão)
+            df["lambda_fairness"] = np.nan
         df["lambda_fairness"] = df["lambda_fairness"].fillna(-1.0)   # NaN não agrupa
 
     sub = reconstruct_counts(sub)
