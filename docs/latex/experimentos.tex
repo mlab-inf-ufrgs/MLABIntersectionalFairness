@@ -4,7 +4,7 @@
 % Pacotes usados: booktabs, amsmath, url (ou hyperref), babel[brazilian]
 % Manter sincronizado com scripts/run_experiments.py, utils/fair_networks.py,
 % utils/bias_metrics.py, scripts/recompute_fairness.py e utils/thesis_datasets.py.
-% Última atualização: 23/12/2026 (benchmark, fase A: modelos básicos)
+% Última atualização: 23/12/2026 (fase A; resultados da grade logarítmica)
 % =============================================================================
 
 \section{Protocolo experimental e etapa 1}
@@ -379,15 +379,27 @@ o do NSGA-II. Como o limiar é escolhido e avaliado na mesma validação, o
 desempenho dessa salvaguarda é levemente otimista; na busca, o teste
 permanece intocado. Resultados por base: painel do projeto, aba Modelos.
 
-\paragraph{Grade logarítmica (em execução).}
-A mesma comparação é repetida nas 25 bases com
+\paragraph{Grade logarítmica.}
+A mesma comparação foi repetida nas 25 bases com
 $\lambda_1, \lambda_2 \in \{0; 0{,}001; 0{,}003; 0{,}01; 0{,}03; 0{,}1; 0{,}3;
-1; 3; 8\}$ (100 pares), para localizar, em cada base, o valor de $\lambda$ a
-partir do qual a representação colapsa. A grade vai até 8 para preservar o
-extremo mais justo nas bases balanceadas: no COMPAS, uma grade limitada a
+1; 3; 8\}$ (100 pares, 600 redes por base), para localizar o valor de
+$\lambda$ a partir do qual a representação colapsa. A grade vai até 8 para
+preservar o extremo mais justo: no COMPAS, uma grade limitada a
 $\lambda \le 1$ elevou o menor Max AAOD interseccional da fronteira útil de
-0,107 para 0,141 (uma semente). O resultado define o espaço de busca do
-NSGA-II.
+0,107 para 0,141 (uma semente). Três resultados, com a salvaguarda de limiar:
+(i) o colapso depende do valor de $\lambda$, não da base: nenhum par com
+$\max(\lambda_1, \lambda_2) \le 0{,}1$ colapsou; a proporção sobe para 1,6\%
+com 0,3, 18,6\% com 1 e cerca de 50\% com 3 e 8; a mediana de pares
+colapsados nas bases caiu de 69,4\% (grade linear) para 35,0\%, porque a
+grade log concentra pares na região estável; (ii) a fronteira útil é
+equivalente ou melhor: HV\_util mediano de 0,068 (0,062 na linear), maior em
+14 das 25 bases, menor Max AAOD interseccional mais baixo em 18 e AUROC
+máxima igual ou maior em 21; (iii) o extremo mais justo da fronteira útil
+está em $\max(\lambda) \le 1$ em 18 bases e em 3 ou 8 nas outras 7, com
+redução mediana de 35\% do Max AAOD interseccional em relação a
+$\lambda_1 = \lambda_2 = 0$ (de 0,7\% a 92\%). Isso indica, para o NSGA-II,
+buscar $\log_{10} \lambda$ em $[-3;\, \log_{10} 8]$ com a salvaguarda de
+limiar, mantendo o limite superior em 8.
 
 % -----------------------------------------------------------------------------
 \subsection{Métodos de referência de equidade (em execução)}
