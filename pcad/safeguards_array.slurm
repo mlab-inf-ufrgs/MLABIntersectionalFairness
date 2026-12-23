@@ -30,6 +30,8 @@
 # Nós: em 21/12/2026, os nós bali2 e draco5 derrubaram redes do PyTorch com SIGILL (instrução
 # ilegal) em algumas bases (SIH cap. 21, SRAG); as mesmas tarefas concluíram em hype1-4 e draco4/6.
 # Ao reenviar uma tarefa com SIGILL: sbatch --array=N --exclude=bali2,draco5 pcad/safeguards_array.slurm
+# Em 23/12/2026 draco2 e draco7 fizeram o mesmo (grade log, SIH cap. 16 e SRAG). Para PyTorch,
+# preferir --partition=hype (hype1-5 nunca falharam).
 #
 # Tempo: no COMPAS (3,6 mil casos no ajuste), 294 redes levaram 6,7 min em série na máquina local.
 # Com 100 mil casos e 16 redes em paralelo por nó, a estimativa é de 15 a 40 min por tarefa.

@@ -42,6 +42,9 @@
 # MEDIÇÕES (21/12/2026, local, 4 núcleos, COMPAS, 1 unidade): Reweighing-XGB e ThresholdOpt-XGB
 #   ~25 s (dominados pela busca do XGBoost), Zhang2018 ~6 s, GerryFair ~3 s.
 #
+# SIGILL provável: em 22/12/2026, 12 unidades do Zhang2018 (PyTorch) morreram sem traceback;
+#   reenviar só com --partition=hype (unidades prontas são puladas).
+#
 # MODELOS BÁSICOS (benchmark, fase A; 23/12/2026): LogisticRegression, DecisionTree e NaiveBayes,
 # 5 métricas x 3 dobras x 5 sementes = 225 unidades por base; as 25 bases de uma vez = 5.625:
 #   RUN=basicos
