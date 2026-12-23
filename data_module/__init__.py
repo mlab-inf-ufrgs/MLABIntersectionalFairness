@@ -287,34 +287,3 @@ DATASETS = {
         'description_en': "Notifiable Diseases Information System (SINAN). Evaluates the evolution of compulsory notifiable disease cases."
     }
 }
-
-# NIJ Recidivism Forecasting Challenge (Geórgia): mesma base processada da tese
-# (scripts/build_thesis_datasets.py --only nij). Só aparece se o parquet existir; ele só vai para o
-# repositório depois de conferidos os termos de uso do portal de dados do DOJ.
-_NIJ_PARQUET = os.path.join('thesis', 'nij.parquet')
-if os.path.exists(os.path.join(os.path.dirname(__file__), '..', 'data', 'processed', _NIJ_PARQUET)):
-    DATASETS['NIJ Recidivism 🇺🇸'] = {
-        'loader': lambda: load_local_parquet(_NIJ_PARQUET),
-        'target': 'Recidivism_Within_3years',
-        'favorable_val': 0,
-        'target_mapping': {0: 'Não Reincidente', 1: 'Reincidente'},
-        'protected_attributes': ['sex', 'race', 'age_group'],
-        'primary_protected': 'race',
-        'privileged_group': 'White',
-        'unprivileged_group': 'Black',
-        'proxy_attributes': ['Residence_PUMA'],
-        'country_pt': '🇺🇸 Estados Unidos',
-        'country_en': '🇺🇸 United States',
-        'icon': '🚔',
-        'domain_pt': 'Justiça Criminal',
-        'domain_en': 'Criminal Justice',
-        'link': 'https://nij.ojp.gov/funding/recidivism-forecasting-challenge',
-        'year': '2013-2015',
-        'original_n': 25835,
-        'target_label_pt': 'Nova prisão em até 3 anos',
-        'target_label_en': 'New arrest within 3 years',
-        'favorable_label_pt': 'Não reincidência',
-        'favorable_label_en': 'No recidivism',
-        'description_pt': "Pessoas soltas em liberdade condicional na Geórgia (EUA), 2013-2015 (desafio do National Institute of Justice). Prevê nova prisão em até 3 anos, só com informações disponíveis na soltura. Raça tem apenas duas categorias (Black e White); o desfecho é prisão, não condenação.",
-        'description_en': "People released on parole in Georgia (USA), 2013-2015 (National Institute of Justice challenge). Predicts a new arrest within 3 years, using only information available at release. Race has only two categories (Black and White); the outcome is arrest, not conviction."
-    }

@@ -41,6 +41,16 @@
 # baselines_sih (os 17 capítulos sih_v2_2024_capNN, 2.550).
 # MEDIÇÕES (21/12/2026, local, 4 núcleos, COMPAS, 1 unidade): Reweighing-XGB e ThresholdOpt-XGB
 #   ~25 s (dominados pela busca do XGBoost), Zhang2018 ~6 s, GerryFair ~3 s.
+#
+# MODELOS BÁSICOS (benchmark, fase A; 23/12/2026): LogisticRegression, DecisionTree e NaiveBayes,
+# 5 métricas x 3 dobras x 5 sementes = 225 unidades por base; as 25 bases de uma vez = 5.625:
+#   RUN=basicos
+#   python scripts/run_experiments.py --registry thesis --only standard --print-units \
+#       --models LogisticRegression DecisionTree NaiveBayes \
+#       --datasets adult acsincome acspubliccoverage compas_v2 intersectional_bias srag_v2 \
+#       sinasc_v2 sih_v2_2024 --seeds 42 43 44 45 46 > pcad/units_${RUN}.txt   # 5625 linhas
+#   sbatch ... --qos=medium --time=12:00:00 --array=1-8 --exclude=bali2,draco5 pcad/stage1_array.slurm
+# MEDIÇÃO (local, COMPAS, fold 0, roc_auc): as três juntas ~16 s.
 
 #SBATCH --partition=hype,tupi,shared
 #SBATCH --nodes=1

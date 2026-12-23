@@ -4,7 +4,7 @@
 % Pacotes usados: booktabs, amsmath, url (ou hyperref), babel[brazilian]
 % Manter sincronizado com scripts/run_experiments.py, utils/fair_networks.py,
 % utils/bias_metrics.py, scripts/recompute_fairness.py e utils/thesis_datasets.py.
-% Última atualização: 22/12/2026 (etapa 2: comparação de salvaguardas em 25 bases)
+% Última atualização: 23/12/2026 (benchmark, fase A: modelos básicos)
 % =============================================================================
 
 \section{Protocolo experimental e etapa 1}
@@ -60,6 +60,19 @@ $\{100, 200, 400\}$, profundidade máxima $\{3, 5, 7\}$, taxa de aprendizado
 $\{0{,}03; 0{,}1; 0{,}2\}$, subamostragem de linhas e de colunas
 $\{0{,}7; 1\}$ e peso mínimo por nó-filho $\{1, 5\}$. A melhor combinação é
 reajustada no conjunto de treino inteiro da dobra externa.
+
+\paragraph{Modelos básicos (\emph{benchmark}, em execução).}
+Regressão logística, árvore de decisão e Naive Bayes gaussiano completam o
+conjunto de referência sem mitigação, com o mesmo protocolo (dobras, sementes,
+cinco métricas de otimização e orçamento de busca) e sem ponderação de
+classes, como a Random Forest e o XGBoost. Espaços de busca: regressão
+logística, inverso da regularização $C$ em 11 valores log-espaçados de
+$10^{-3}$ a $10^{2}$ (até 2.000 iterações); árvore, profundidade máxima
+$\{3, 5, 8, 12, \text{sem limite}\}$, mínimo de amostras por folha
+$\{1, 5, 20, 50\}$ e critério $\{\text{Gini}, \text{entropia}\}$; Naive Bayes,
+suavização de variância em 7 valores de $10^{-11}$ a $10^{-5}$. Quando o espaço
+tem menos combinações do que o orçamento (regressão logística e Naive Bayes),
+todas são avaliadas. São 15 configurações por base (225 unidades).
 
 \paragraph{Rede com restrição de justiça (FairMLP).}
 Perceptron multicamadas com duas camadas ocultas (128 e 64 neurônios, ReLU,

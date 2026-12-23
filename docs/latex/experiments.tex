@@ -4,7 +4,7 @@
 % Packages used: booktabs, amsmath, url (or hyperref), babel[english]
 % Keep in sync with scripts/run_experiments.py, utils/fair_networks.py,
 % utils/bias_metrics.py, scripts/recompute_fairness.py and utils/thesis_datasets.py.
-% Last updated: 2026-12-22 (stage 2: safeguards comparison on 25 datasets)
+% Last updated: 2026-12-23 (benchmark, phase A: basic models)
 % =============================================================================
 
 \section{Experimental protocol and stage 1}
@@ -58,6 +58,19 @@ split $\{\sqrt{p}, \log_2 p\}$. The XGBoost search space is: number of trees
 $\{100, 200, 400\}$, maximum depth $\{3, 5, 7\}$, learning rate $\{0.03, 0.1,
 0.2\}$, row and column subsampling $\{0.7, 1\}$ and minimum child weight
 $\{1, 5\}$. The best combination is refitted on the whole outer training set.
+
+\paragraph{Basic models (benchmark, running).}
+Logistic regression, decision tree and Gaussian Naive Bayes complete the set
+of unmitigated references, with the same protocol (folds, seeds, five
+optimisation metrics and search budget) and no class weighting, as for the
+Random Forest and XGBoost. Search spaces: logistic regression, inverse
+regularisation $C$ over 11 log-spaced values from $10^{-3}$ to $10^{2}$ (up to
+2,000 iterations); tree, maximum depth $\{3, 5, 8, 12, \text{unlimited}\}$,
+minimum samples per leaf $\{1, 5, 20, 50\}$ and criterion $\{\text{Gini},
+\text{entropy}\}$; Naive Bayes, variance smoothing over 7 values from
+$10^{-11}$ to $10^{-5}$. When the space has fewer combinations than the budget
+(logistic regression and Naive Bayes), all are evaluated. There are 15
+configurations per dataset (225 units).
 
 \paragraph{Fairness-constrained network (FairMLP).}
 A multilayer perceptron with two hidden layers (128 and 64 units, ReLU,

@@ -62,6 +62,9 @@ import numpy as np
 import pandas as pd
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.naive_bayes import GaussianNB
+from sklearn.tree import DecisionTreeClassifier
 from sklearn.model_selection import StratifiedKFold, RandomizedSearchCV
 from sklearn.preprocessing import StandardScaler, OneHotEncoder, OrdinalEncoder
 from sklearn.pipeline import Pipeline
@@ -199,6 +202,24 @@ def _thesis_models():
                 "clf__colsample_bytree": [0.7, 1.0],
                 "clf__min_child_weight": [1, 5],
             },
+        },
+        # Modelos básicos (benchmark, fase A): mesmas dobras, sementes, métricas de otimização e
+        # orçamento de busca dos demais. Sem class_weight, como RF e XGBoost.
+        "LogisticRegression": {
+            "estimator": LogisticRegression(max_iter=2000, random_state=42),
+            "param_dist": {"clf__C": list(np.logspace(-3, 2, 11))},
+        },
+        "DecisionTree": {
+            "estimator": DecisionTreeClassifier(random_state=42),
+            "param_dist": {
+                "clf__max_depth": [3, 5, 8, 12, None],
+                "clf__min_samples_leaf": [1, 5, 20, 50],
+                "clf__criterion": ["gini", "entropy"],
+            },
+        },
+        "NaiveBayes": {
+            "estimator": GaussianNB(),
+            "param_dist": {"clf__var_smoothing": list(np.logspace(-11, -5, 7))},
         },
     }
 
