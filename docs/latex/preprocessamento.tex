@@ -3,7 +3,7 @@
 % Arquivo para \input{} no documento principal. Tradução: preprocessing.tex
 % Pacotes usados: booktabs, url (ou hyperref), babel[brazilian]
 % Manter sincronizado com scripts/build_thesis_datasets.py.
-% Última atualização: 23/12/2026 (NIJ Recidivism Forecasting Challenge)
+% Última atualização: 17/12/2026 (AUROC da etapa 1 no COMPAS e no SINASC)
 % =============================================================================
 
 \section{Pré-processamento}
@@ -29,11 +29,11 @@ auditoria permite verificar se uma diferença entre grupos de raça/cor persiste
 dentro de cada faixa etária ou se decorre da composição etária dos grupos.
 
 O mesmo desenho vale para as demais bases com três atributos protegidos
-(Adult, ACS, COMPAS e NIJ): os dois primeiros formam a interseção usada no treino,
+(Adult, ACS e COMPAS): os dois primeiros formam a interseção usada no treino,
 na penalização e nas métricas, e a interseção com a faixa etária é auditada nas
 mesmas predições. A idade entra como variável de entrada na forma mais fina
 disponível: em anos quando existe (SIH, SRAG e COMPAS, com a faixa etária fora
-das entradas); caso contrário, a própria faixa (Adult, ACS e NIJ). No SINASC, a
+das entradas); caso contrário, a própria faixa (Adult e ACS). No SINASC, a
 faixa etária da mãe integra o par protegido (raça/cor $\times$ faixa etária),
 como na qualificação.
 
@@ -439,64 +439,6 @@ três dobras), a AUROC passou de 0,694 ($\pm$0,005) sem a descrição da acusaç
 para 0,701 com ela; na qualificação, com seis variáveis, era 0,69. Na etapa 1
 dos experimentos, com o protocolo completo (busca de hiperparâmetros aninhada
 e cinco sementes), a AUROC média ficou entre 0,733 e 0,739, conforme o modelo.
-
-% -----------------------------------------------------------------------------
-\subsection{NIJ Recidivism Forecasting Challenge}
-\label{subsec:pre-nij}
-% Termos de uso: o acesso pelo portal de dados do DOJ passa por termos do Estado da Geórgia;
-% conferir citação exigida e restrições antes de publicar ou redistribuir a base processada.
-
-\paragraph{Fonte.}
-Foi usado o arquivo completo do desafio de previsão de reincidência do
-National Institute of Justice (NIJ) dos EUA
-(\texttt{nij-challenge2021\_full\_dataset.csv}, SHA256 conferido pelo script),
-com o dicionário de variáveis oficial (Appendix~2 -- Codebook, 29/03/2021). A
-base reúne 25.835 pessoas soltas da prisão em liberdade condicional
-discricionária na Geórgia entre 2013 e 2015, com dados do Departamento de
-Supervisão Comunitária e do Centro de Informações Criminais do estado. Nenhuma
-linha é excluída. O desfecho é uma nova prisão por \emph{felony} ou
-\emph{misdemeanor} em até três anos do início da supervisão
-(\texttt{Recidivism\_Within\_3years}; 57,7\%); o desfecho favorável é a não
-reincidência. A base é um caso de referência de justiça criminal, ao lado do
-COMPAS, e não pertence ao domínio de saúde da tese.
-
-\paragraph{Atributos protegidos.}
-Sexo, raça e faixa etária na soltura. A raça tem apenas duas categorias na
-base pública (\emph{Black} e \emph{White}) e 87,7\% das pessoas são homens.
-A interseção sexo $\times$ raça (quatro subgrupos) é usada no treino, na
-penalização e nas métricas; a auditoria com as sete faixas etárias (18--22 a
-48 ou mais) tem 28 subgrupos, o menor com 59 pessoas. Como a idade só existe
-em faixas, a própria faixa também entra como variável de entrada, como no
-Adult e no ACS.
-
-\paragraph{Variáveis de entrada.}
-Entram apenas informações disponíveis na soltura: escolaridade, número de
-dependentes, grupo do crime da condenação (ausente em 12,7\% das pessoas,
-tratado como categoria própria), anos de prisão, prisões e condenações
-anteriores por tipo, revogações anteriores de condicional e de
-\emph{probation}, condições da condicional e região de residência (PUMA do
-Censo, 25 grupos). Contagens com teto no arquivo público (por exemplo,
-``10 or more'') recebem o valor do teto. Quatro colunas vêm sem nome no
-arquivo público (\texttt{\_v1} a \texttt{\_v4}); a posição no dicionário e as
-escalas as identificam como prisões e condenações por violação de condicional
-e condenações com acusação de violência doméstica e de porte de arma. Não
-entram: (i) as atividades da supervisão (violações, testes de drogas,
-emprego, frequência a programas e mudanças de endereço), medidas durante a
-condicional, no mesmo período em que o desfecho é observado, o que
-constituiria vazamento de informação; (ii) a afiliação a gangue, ausente para
-todas as mulheres e para nenhum homem, de modo que a ausência revelaria o
-sexo; (iii) o escore de risco e o nível de supervisão atribuídos pelo estado,
-que são a saída do instrumento de risco da Geórgia; e (iv) a reincidência por
-ano, o identificador e a marcação de treino do desafio (o protocolo usa suas
-próprias dobras). A região de residência é registrada como possível
-\emph{proxy} de raça.
-
-\paragraph{Limitação.}
-O desfecho é a prisão, e não a condenação: reflete também a intensidade do
-policiamento, que difere entre grupos, de modo que o próprio rótulo pode
-carregar viés. A base pode ser regenerada com
-\texttt{python scripts/build\_thesis\_datasets.py --only nij}, após baixar o
-arquivo do NIJ para \texttt{data/raw/nij/}.
 
 % -----------------------------------------------------------------------------
 \subsection{Sistema de Informações sobre Nascidos Vivos (SINASC)}
